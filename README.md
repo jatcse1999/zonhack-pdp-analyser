@@ -19,7 +19,8 @@ Windows x64, .NET Desktop Runtime 8 and Microsoft Edge WebView2 Runtime are requ
 - Missed-run approvals through RUN, SKIP and DELAY replies
 - Admin and User accounts, optional shared team account server and remembered sign-in
 - Project deletion that syncs across PCs while keeping saved CSV files
-- Publisher-verified application updates through GitHub Releases
+- Automatic update checks on startup with a one-click install notification
+- Optional private Google Sheets account database through the team server
 
 ## Start
 
@@ -45,7 +46,7 @@ Use version 4.4 or later on every synced PC. Deletions are retained as records i
 
 ## Updates
 
-Open **Account > App updates** and choose **Check updates**. Finish active work before installing an update.
+The app checks for updates on startup. When a newer version is available, choose **Update & restart** on the notification. Manual checking remains available in **Account > App updates**. Finish or pause active work before installing. See [startup update behavior](docs/UPDATES.md).
 
 The app checks a publisher signature and the downloaded EXE hash. The release signing key stays with the publisher's Windows account and is not stored in this repository. This update signature is separate from Windows Authenticode signing.
 
@@ -63,7 +64,7 @@ The source also includes an optional team account server and a release signing u
 
 Provide your own Google service-account credentials and ClickUp token through the app. This repository contains source and public documentation.
 
-Local accounts control app permissions within a Windows profile. Local account data remains accessible to that Windows profile. For shared logins across PCs, deploy the optional team server behind HTTPS and configure each client to use it. The team server handles authentication. Google Drive project sync remains a separate connection.
+Local accounts control app permissions within a Windows profile. Local account data remains accessible to that Windows profile. For shared logins across PCs, deploy the optional team server behind HTTPS and configure each client to use it. The team server handles authentication and can use a dedicated private Google Sheet as its user directory. See [admin database setup](docs/ADMIN-DATABASE.md). The integration is optional and needs a separately configured server. Google Drive project sync remains a separate connection.
 
 ## Validation
 
@@ -78,4 +79,3 @@ Run diagnostics from an extracted build folder.
 No live Google credentials or ClickUp token are needed for the isolated diagnostic suite.
 
 Third-party notices are included with the release and in the repository.
-

@@ -4,6 +4,7 @@ namespace PDP;
 sealed class Dashboard:Form {
  readonly Vault db;
  readonly Session auth;
+ readonly UpdateStrip update;
  bool installing;
  bool Allowed(string id)=>auth==null?Program.Test:auth.Allowed(id);
  readonly Engine engine;
@@ -67,6 +68,7 @@ sealed class Dashboard:Form {
     header=new Pane{BackColor=Navy,Sketch=(g,w,h)=>{
        Box(g,20,16,42,42,10,Teal);for(int i=0;i<3;i++)Box(g,29+i*8,40-i*6,6,9+i*6,2,i==2?Mint:Color.White);
     }};body.Controls.Add(header);
+    update=new UpdateStrip(Program.UpdateFeed,InstallStartupUpdate);body.Controls.Add(update);
     var brand=LabelOf(header,"ZonHack",16,true,Color.White);
     var edition=LabelOf(header,"PDP ANALYSER    /    "+Updates.VersionText,8,true,Mint);
     Button Btn(Control parent,string id,string title,string glyph,Action click,string kind=""){
@@ -166,15 +168,19 @@ sealed class Dashboard:Form {
        Put(header,0,0,w,74);Put(brand,74,8,233,33);Put(edition,76,42,228,20);
        Put(buttons["account"],w-680,18,98,38);
        Put(buttons["pc"],w-572,18,138,38);Put(buttons["sync"],w-424,18,124,38);Put(buttons["all"],w-290,18,108,38);Put(buttons["new"],w-172,18,152,38);
+       int offset=update.Visible?72:0;
+       Put(update,20,85,w-40,62);
        float tw=(w-76)/4;
-       for(int i=0;i<4;i++){Put(tiles[i],20+i*(tw+12),92,tw,88);Put(captions[i],15,8,tw-77,26);Put(counts[i],14,34,tw-83,44);}
-       Put(tabs,20,197,w-40,60);for(int i=0;i<4;i++)Put(buttons["tab"+i],14+116*i,12,108,36);
+       for(int i=0;i<4;i++){Put(tiles[i],20+i*(tw+12),92+offset,tw,88);Put(captions[i],15,8,tw-77,26);Put(counts[i],14,34,tw-83,44);}
+       Put(tabs,20,197+offset,w-40,60);for(int i=0;i<4;i++)Put(buttons["tab"+i],14+116*i,12,108,36);
        Put(searchLabel,w-390,14,66,29);Put(search.Parent,w-319,10,262,38);
-       Put(wrap,20,257,w-40,h-374);Put(table,14,0,w-68,h-374);Put(empty,14,40,w-68,h-414);
-       float mid=(h-414)/2+(h-414>154?38:0);Put(blank,5,mid-21,w-78,27);Put(hint,5,mid+9,w-78,25);
+       Put(wrap,20,257+offset,w-40,h-374-offset);Put(table,14,0,w-68,h-374-offset);Put(empty,14,40,w-68,h-414-offset);
+       float mid=(h-414-offset)/2+(h-414-offset>154?38:0);Put(blank,5,mid-21,w-78,27);Put(hint,5,mid+9,w-78,25);
        Put(commands,20,h-117,w-40,65);Put(status,24,h-49,w-48,40);
        PlaceButtons();
     }
+    update.VisibleChanged+=(_,_)=>LayoutNow();
+    Program.UpdateFeed.Changed+=NotifyUpdate;
     host.SizeChanged+=(_,_)=>LayoutNow();DpiChanged+=(_,_)=>BeginInvoke(LayoutNow);LayoutNow();
     if(!Program.Test){
        var menu=new ContextMenuStrip();
@@ -182,16 +188,16 @@ sealed class Dashboard:Form {
        menu.Items.Add("Sync now",null,async(_,_)=>await Tick(true));
        menu.Items.Add("Exit",null,(_,_)=>{quitting=true;Close();});
        tray.Icon=Icon;tray.Text=Text;tray.ContextMenuStrip=menu;tray.Visible=true;
-       tray.DoubleClick+=(_,_)=>RestoreWindow();
+       tray.DoubleClick+=(_,_)=>RestoreWindow();tray.BalloonTipClicked+=(_,_)=>RestoreWindow();
        timer.Tick+=async(_,_)=>await Tick();
     }
-    Shown+=async(_,_)=>{LayoutNow();Change(0);if(Program.Test)return;if(hidden)Hide();timer.Start();await Tick(true);};
+    Shown+=async(_,_)=>{LayoutNow();Change(0);if(Program.Test)return;if(hidden)Hide();NotifyUpdate();timer.Start();await Tick(true);};
     FormClosing+=(_,e)=>{
        if(Program.Test||e.CloseReason==CloseReason.WindowsShutDown)return;
        if(!quitting&&db.Pc.Background){e.Cancel=true;Hide();tray.ShowBalloonTip(2500,"ZonHack","Scheduler stays active. Use Exit in the tray to quit.",ToolTipIcon.Info);return;}
        if(engine.Busy||editing){e.Cancel=true;engine.Pause=true;quitting=true;Notice("Closing after the current operation.");}
     };
-    FormClosed+=(_,_)=>{timer.Dispose();tray.Visible=false;tray.Dispose();tips.Dispose();foreach(var i in icons.Values)i.Dispose();};
+    FormClosed+=(_,_)=>{Program.UpdateFeed.Changed-=NotifyUpdate;timer.Dispose();tray.Visible=false;tray.Dispose();tips.Dispose();foreach(var i in icons.Values)i.Dispose();};
  }
  float ScaleFactor=>DeviceDpi/96f;
  int Px(float a)=>(int)Math.Round(a*ScaleFactor);
@@ -210,6 +216,7 @@ sealed class Dashboard:Form {
     }
  }
  async Task Tick(bool force=false){
+    if(!Program.Test)_=Program.UpdateFeed.Check();
     if(editing||engine.Busy||installing||Program.Test)return;
     try{await engine.Tick(force);}catch(Exception e){Notice(Err(e));}
     finally{if(quitting&&!IsDisposed)Close();}
@@ -296,6 +303,20 @@ sealed class Dashboard:Form {
          "amazon"=>p!=null&&ready&&p.Items.Length>0,"versions" or "clone"=>ready&&p!=null,_=>false
        });
     }
+ }
+ void NotifyUpdate(){
+    if(IsDisposed||Program.Test)return;
+    if(InvokeRequired){BeginInvoke(NotifyUpdate);return;}
+    if(!Visible&&Program.UpdateFeed.Available!=null)tray.ShowBalloonTip(5000,"ZonHack update available","Open ZonHack to install version "+Program.UpdateFeed.Available.version+".",ToolTipIcon.Info);
+ }
+ async Task InstallStartupUpdate(){
+    if(engine.Busy||editing||installing)throw new Exception("Finish or pause the current operation before updating.");
+    editing=true;PlaceButtons();
+    try{
+       await Updates.Download(Program.UpdateFeed.Available);
+       db.Backup();Program.InstallAfterExit=true;installing=true;quitting=true;timer.Stop();
+    }finally{editing=false;PlaceButtons();}
+    Close();
  }
  async Task Account(){
     if(editing||engine.Busy||installing){Notice("Wait until the current operation finishes.");return;}

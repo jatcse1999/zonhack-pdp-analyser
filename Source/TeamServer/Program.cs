@@ -4,7 +4,15 @@ using Microsoft.AspNetCore.RateLimiting;
 bool test=args.SequenceEqual(new[]{"--diagnose"});
 string folder=test?Path.Combine(AppContext.BaseDirectory,"test-files",Guid.NewGuid().ToString("N")):Environment.GetEnvironmentVariable("ZH_AUTH_HOME")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ZonHack Team Server");
 Directory.CreateDirectory(folder);
-var auth=new Authority(Path.Combine(folder,"people.db"));
+string workbook=test?null:Environment.GetEnvironmentVariable("ZH_AUTH_SHEET");
+SheetDirectory shared=null;
+if(!string.IsNullOrWhiteSpace(workbook)){
+    string key=Environment.GetEnvironmentVariable("GOOGLE_APPLICATION_CREDENTIALS");
+    if(string.IsNullOrWhiteSpace(key))throw new Exception("Set GOOGLE_APPLICATION_CREDENTIALS to a server-only service account key.");
+    shared=new SheetDirectory(workbook,key);
+    if(args.SequenceEqual(new[]{"init"}))shared.Initialize();
+}
+var auth=new Authority(Path.Combine(folder,"people.db"),shared);
 if(test)auth.FirstAdmin("owner","Test-only-42a");
 if(args.SequenceEqual(new[]{"init"})){
    if(!auth.Empty){Console.WriteLine("Already initialized.");return;}
@@ -41,6 +49,7 @@ app.MapPost("/v1/accounts",(Command request,HttpContext context)=>{
 }).RequireRateLimiting("api");
 if(test){
    try{
+      SheetDirectoryChecks.Run(folder);
       await app.StartAsync();
       var addresses=app.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>().Features.Get<Microsoft.AspNetCore.Hosting.Server.Features.IServerAddressesFeature>();
       using var client=new HttpClient{BaseAddress=new Uri(addresses.Addresses.Single())};

@@ -6,8 +6,13 @@ public sealed record Member(string Name,bool Admin,bool Enabled);
 public sealed record Command(string Action,string Name="",string Password="",bool Admin=false,bool Remember=false);
 public sealed record Reply(Member Actor,string Token="",Member[] Members=null);
 public sealed class Denied(string reason):Exception(reason);
+public interface IUserDirectory {
+ void Refresh(SqliteConnection database);
+ void Persist(SqliteConnection database);
+}
 public sealed class Authority {
  readonly string dbPath;
+ readonly IUserDirectory directory;
  readonly object gate=new();
 
  readonly Dictionary<string,(int count,DateTime until)> failures=new();
@@ -20,11 +25,12 @@ public sealed class Authority {
     for(int i=0;i<args.Length;i++)c.Parameters.AddWithValue("$p"+i,args[i]);
     return c;
  }
- public Authority(string path){
+ public Authority(string path,IUserDirectory shared=null){
+    directory=shared;
     dbPath=path;
     using var db=Open();using var cmd=Query(db,"CREATE TABLE IF NOT EXISTS users (name TEXT PRIMARY KEY COLLATE NOCASE,admin INTEGER NOT NULL,enabled INTEGER NOT NULL,salt BLOB NOT NULL,verifier BLOB NOT NULL); CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY,name TEXT NOT NULL,until INTEGER NOT NULL,days INTEGER NOT NULL)");cmd.ExecuteNonQuery();
  }
- public bool Empty {get{lock(gate){using var db=Open();using var c=Query(db,"SELECT COUNT(*) FROM users");return (long)c.ExecuteScalar()==0;}}}
+ public bool Empty {get{lock(gate){using var db=Open();directory?.Refresh(db);using var c=Query(db,"SELECT COUNT(*) FROM users");return (long)c.ExecuteScalar()==0;}}}
  static void Valid(string name){
     if(name==null||!Regex.IsMatch(name,@"\A[a-zA-Z0-9][a-zA-Z0-9._@-]{2,79}\z"))throw new Denied("Use 3–80 letters or digits. You can include . _ @ and -");
  }
@@ -39,10 +45,10 @@ public sealed class Authority {
  }
  public void FirstAdmin(string name,string password){
     lock(gate){
-       using var db=Open();using var tx=db.BeginTransaction();
+       using var db=Open();directory?.Refresh(db);using var tx=db.BeginTransaction();
        using var c=Query(db,"SELECT COUNT(*) FROM users");c.Transaction=tx;
        if((long)c.ExecuteScalar()!=0)throw new Denied("An administrator already exists.");
-       Write(db,name,password,true,true,tx);tx.Commit();
+       Write(db,name,password,true,true,tx);tx.Commit();directory?.Persist(db);
     }
  }
  static Member Read(SqliteDataReader row)=>new(row.GetString(0),row.GetBoolean(1),row.GetBoolean(2));
@@ -51,6 +57,7 @@ public sealed class Authority {
        var now=DateTime.UtcNow;
 
        using var db=Open();
+       directory?.Refresh(db);
        if(req.Action=="login"){
           Valid(req.Name);string slug=req.Name.ToLowerInvariant();
           if(req.Password==null||req.Password.Length>256)throw new Denied("Invalid credentials.");
@@ -81,7 +88,7 @@ public sealed class Authority {
        if(req.Action=="me")return new(actor);
        if(req.Action=="logout"){using var remove=Query(db,"DELETE FROM sessions WHERE token=$p0",hash);remove.ExecuteNonQuery();return new(actor);}
        if(req.Action=="password"){
-          Write(db,actor.Name,req.Password,false,false);Expire(db,actor.Name,hash);return new(actor);
+          Write(db,actor.Name,req.Password,false,false);Expire(db,actor.Name,hash);directory?.Persist(db);return new(actor);
        }
        if(!actor.Admin)throw new Denied("Administrator access required.");
        switch(req.Action){
@@ -98,6 +105,7 @@ public sealed class Authority {
              Expire(db,req.Name,"");break;
           default:throw new Denied("Unknown request.");
        }
+       if(req.Action!="list")directory?.Persist(db);
        using var list=Query(db,"SELECT name,admin,enabled FROM users ORDER BY name");
        using var rows=list.ExecuteReader();var members=new List<Member>();while(rows.Read())members.Add(Read(rows));
        return new(actor,"",members.ToArray());

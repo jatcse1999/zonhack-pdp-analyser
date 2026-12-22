@@ -42,7 +42,24 @@ sealed class SignIn:Form {
     },true);
     AcceptButton=enter;
     FormClosing+=(_,e)=>e.Cancel=working&&DialogResult!=DialogResult.OK;
-    Shown+=(_,_)=>name.Focus();
+    var update=new UpdateStrip(Program.UpdateFeed,async()=>{
+       if(working)throw new Exception("Wait until sign-in finishes.");
+       working=true;box.Enabled=false;
+       try{await Updates.Download(Program.UpdateFeed.Available);Program.BackupForUpdate();Program.InstallAfterExit=true;working=false;DialogResult=DialogResult.Abort;}
+       catch{working=false;box.Enabled=true;throw;}
+    });
+    Controls.Add(update);update.Bounds=new(16,16,442,112);
+    void UpdateLayout(){
+       float scale=DeviceDpi/96f;int D(int n)=>(int)Math.Round(n*scale);
+       int offset=update.Visible?126:0;box.Top=D(16+offset);status.Top=D((first?450:390)+offset);
+       var area=Screen.FromControl(this).WorkingArea;
+       ClientSize=new Size(D(474),Math.Min(D((first?524:460)+offset),area.Height-SystemInformation.CaptionHeight-20));
+    }
+    update.VisibleChanged+=(_,_)=>UpdateLayout();UpdateLayout();
+    var updateTimer=new System.Windows.Forms.Timer{Interval=30000};
+    updateTimer.Tick+=(_,_)=>_=Program.UpdateFeed.Check();
+    FormClosed+=(_,_)=>updateTimer.Dispose();
+    Shown+=(_,_)=>{name.Focus();if(!Program.Test){_=Program.UpdateFeed.Check();updateTimer.Start();}};
  }
 }
 sealed class AccountPanel:Form {
@@ -127,7 +144,7 @@ sealed class AccountPanel:Form {
     Caption(update,"GitHub repository",21,106,704);
     repo=Input(update,"GitHub repository",Updates.Repo,"https://github.com/owner/repository",19,132,747,"link");repo.ReadOnly=!session.Admin;
     if(session.Admin)B(update,"Save repository",586,190,180,40,async(_,_)=>await Perform(async()=>{
-       await session.Call(new("me"));Updates.SetRepo(repo.Text);repo.Text=Updates.Repo;await Task.CompletedTask;
+       await session.Call(new("me"));Updates.SetRepo(repo.Text);repo.Text=Updates.Repo;await Program.UpdateFeed.Check(true);
     }));
     L(update,"Download the latest version and restart when your runs are finished.",21,249,713,51,10,false,Slate);
     check=B(update,"Check updates",19,326,183,42,async(_,_)=>await Perform(async()=>{

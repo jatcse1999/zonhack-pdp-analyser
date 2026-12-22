@@ -29,6 +29,7 @@ sealed class ReportView:Form{
 }
 static class Program {
  public static bool Test;
+ public static readonly UpdateFeed UpdateFeed=new();
  public static bool InstallAfterExit,SignOutRequested;
  [STAThread]
  static void Main(string[] args){
@@ -53,12 +54,14 @@ static class Program {
        bool hidden=args.Contains("--tray");
        if(!hidden){using var splash=new Splash();splash.ShowDialog();}
        while(true){
+       if(!Test)_=UpdateFeed.Check();
        Session account;
        while(true){
           account=new Session(Home);
           if(Task.Run(account.Restore).GetAwaiter().GetResult())break;
           using var login=new SignIn(account);var answer=login.ShowDialog();
           if(answer==DialogResult.Retry)continue;
+          if(answer==DialogResult.Abort&&InstallAfterExit){Updates.Launch();return;}
           if(answer!=DialogResult.OK)return;break;
        }
        using(var db=new Vault(Home))Application.Run(new Dashboard(db,hidden,account));
@@ -67,6 +70,9 @@ static class Program {
        if(!SignOutRequested)return;SignOutRequested=false;
        }
     }catch(Exception ex){MessageBox.Show(Err(ex),"ZonHack");}
+ }
+ public static void BackupForUpdate(){
+    if(File.Exists(Path.Combine(Home,"workspace.db"))){using var vault=new Vault(Home);vault.Backup();}
  }
  public static void Capture(Form window,string name){
     window.Update();using var image=new Bitmap(window.ClientSize.Width,window.ClientSize.Height);

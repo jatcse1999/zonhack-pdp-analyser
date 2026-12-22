@@ -45,3 +45,5 @@ of inactivity, and are revoked by password reset, disable or sign out.
 Local HTTP transport checks can be run using TeamServer.exe --diagnose.
 This binds an ephemeral loopback port and uses temporary fake accounts.
 For public hosting, verify TLS, proxy forwarding and login from another PC.
+
+For the optional private Google Sheets account directory, see ADMIN-DATABASE.md. Server setup is deferred until a host and separate Google credentials are configured.

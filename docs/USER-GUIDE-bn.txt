@@ -1,4 +1,17 @@
-ZonHack PDP Analyser 4.4 | Windows x64
+ZonHack PDP Analyser 4.5
+
+অ্যাপ চালু করলে GitHub-এ নতুন version আছে কি না নিজে check হবে।
+আপডেট থাকলে login screen এবং dashboard-এ Update & restart বাটন পাবেন।
+এই বাটনে ডাউনলোড, publisher signature যাচাই, backup ও restart হয়।
+কাজ চললে আগে finish বা pause করুন।
+ইন্টারনেট না থাকলে পরে আবার check হবে। নতুন update না থাকলে banner দেখাবে না।
+4.4.1 থেকে এবার একবার Account > App updates বা GitHub EXE দিয়ে 4.5 নিতে হবে।
+
+কেন্দ্রীয় Admin database-এর Google Sheet integration তৈরি আছে।
+এখনও server, private Sheet বা server-only key যুক্ত করা হয়নি।
+এখন local accounts চলবে। পরে docs/ADMIN-DATABASE.md অনুসারে server সেট করুন।
+GitHub-এ login database, password বা Google key রাখবেন না।
+ZonHack PDP Analyser 4.5 | Windows x64
 
 প্রজেক্ট ডিলিট
 ---------------
