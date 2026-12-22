@@ -5,8 +5,9 @@ class Diagnostics {
  public static void Check(bool ok,string msg){if(!ok)throw new Exception(msg);Log(msg+" OK");}
  public static async Task Run(string[] args){
 
+    SkuInput.Test();
     var cfg=new Config{Seller="Test seller"};
-    Check(Fields.Length==39,"39 columns");
+    Check(Fields.Length==40,"40 columns including SKU");
     Check(Parse("B0C6F4F9L1 b0c6f4f9l1 https://www.amazon.com/dp/B0G5PH2HFK").ids.Count==2,"ASIN + URL + duplicate");
     await Offline.Exercise();
     using var rd=new Reader();await rd.Start();

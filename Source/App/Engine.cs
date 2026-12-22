@@ -140,6 +140,7 @@ sealed class Engine {
             if(d.Val("Buy Box")=="CHECK"&&!await Probe()){
                 Online=false;j.Wait("Network lost during run");break;
             }
+            d["SKU"]=cfg.Skus.GetValueOrDefault(asin,"");
             p.Changes(j,d);d["_sync"]=cfg.Sheet==""?"Local":"Pending";
             cfg.Project(d);j.Results.Add(d);p.Beat=DateTime.UtcNow;DB.Save(p);
             Scan(DateTime.UtcNow);

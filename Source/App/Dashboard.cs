@@ -55,7 +55,7 @@ sealed class Dashboard:Form {
     body.Invalidate(true);
  }
  public Dashboard(Vault vault,bool hidden=false,Session account=null){
-    auth=account;
+    if(!Program.Test)ClientLog.Mark("Dashboard constructor");auth=account;
     db=vault;engine=new(db);engine.Refresh=PaintStatus;
     engine.AccessCheck=async()=>{if(auth!=null)await auth.Call(new("me"));};
     Text="ZonHack PDP Analyser "+Updates.VersionText;Icon=Icon.ExtractAssociatedIcon(Environment.ProcessPath);
@@ -157,7 +157,7 @@ sealed class Dashboard:Form {
     Btn(commands,"reports","Reports","folder",()=>{var path=Path.Combine(Home,"Reports");Directory.CreateDirectory(path);Data.Open(path);});
     Btn(commands,"sheet","Open sheet","sheet",()=>Data.Open(Selected.C.Link()));
     status=LabelOf(body,"",9.5f,false,Slate);
-    ThemeMode();
+    ThemeMode();if(!Program.Test)ClientLog.Mark("Dashboard styled");
     void LayoutNow(){
        if(WindowState==FormWindowState.Minimized)return;
        var mw=Px(972);var mh=Px(584);
@@ -191,13 +191,13 @@ sealed class Dashboard:Form {
        tray.DoubleClick+=(_,_)=>RestoreWindow();tray.BalloonTipClicked+=(_,_)=>RestoreWindow();
        timer.Tick+=async(_,_)=>await Tick();
     }
-    Shown+=async(_,_)=>{LayoutNow();Change(0);if(Program.Test)return;if(hidden)Hide();NotifyUpdate();timer.Start();await Tick(true);};
+    Shown+=async(_,_)=>{if(!Program.Test)ClientLog.Mark("Dashboard shown");LayoutNow();Change(0);if(Program.Test)return;if(hidden)Hide();NotifyUpdate();timer.Start();await Tick(true);};
     FormClosing+=(_,e)=>{
        if(Program.Test||e.CloseReason==CloseReason.WindowsShutDown)return;
        if(!quitting&&db.Pc.Background){e.Cancel=true;Hide();tray.ShowBalloonTip(2500,"ZonHack","Scheduler stays active. Use Exit in the tray to quit.",ToolTipIcon.Info);return;}
        if(engine.Busy||editing){e.Cancel=true;engine.Pause=true;quitting=true;Notice("Closing after the current operation.");}
     };
-    FormClosed+=(_,_)=>{Program.UpdateFeed.Changed-=NotifyUpdate;timer.Dispose();tray.Visible=false;tray.Dispose();tips.Dispose();foreach(var i in icons.Values)i.Dispose();};
+    FormClosed+=(_,_)=>{if(!Program.Test)ClientLog.Mark("Dashboard closed");Program.UpdateFeed.Changed-=NotifyUpdate;timer.Dispose();tray.Visible=false;tray.Dispose();tips.Dispose();foreach(var i in icons.Values)i.Dispose();};
  }
  float ScaleFactor=>DeviceDpi/96f;
  int Px(float a)=>(int)Math.Round(a*ScaleFactor);

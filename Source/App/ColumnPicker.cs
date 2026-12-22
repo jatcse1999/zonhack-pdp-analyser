@@ -7,7 +7,7 @@ sealed class ColumnPicker : Form {
         ("Offers & delivery",["Sold by","Seller ID","Competitor Seller Names","Offers","Availability","Ships from","Delivery"]),
         ("Images & content",["Image Count","Video Count","Main Image Change Status","Bullet Point Count","A+ Content Status","Premium A+ Content Status","Brand Story Status"]),
         ("Ratings & demand",["Stars","Ratings","Bought in Past Month","Best Sellers Rank","Badge"]),
-        ("Listing",["Brand","Variant","PDP Title","Title Length","Title Change Status"]),
+        ("Listing",["SKU","Brand","Variant","PDP Title","Title Length","Title Change Status"]),
         ("Report details",["Target seller","Delivery ZIP","Time (BDT)","Check Notes","Amazon URL"])
     ];
     readonly Dictionary<string,CheckBox> options=new();

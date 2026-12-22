@@ -113,7 +113,7 @@
       "Bought in Past Month",
       172,
       null,
-      "Amazon\u2019s public estimate for the listing."
+      "Amazon’s public estimate for the listing."
     ],
     [
       "Best Sellers Rank",
@@ -155,7 +155,7 @@
       "Image Count",
       106,
       "int",
-      "Product image thumbnails in the selected gallery. Excludes videos, 360\u00b0 views and A+ artwork."
+      "Product image thumbnails in the selected gallery. Excludes videos, 360° views and A+ artwork."
     ],
     [
       "Video Count",
@@ -210,6 +210,12 @@
       264,
       null,
       "Visible sellers for the same ASIN, excluding your configured seller. None visible does not rule out additional sellers. CHECK means unavailable or inconclusive."
+    ],
+    [
+      "SKU",
+      180,
+      null,
+      "Your supplied seller SKU."
     ]
   ]
 }

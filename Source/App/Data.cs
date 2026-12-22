@@ -10,6 +10,7 @@ global using System.Reflection;
 global using static PDP.Data;
 namespace PDP;
 public class Config {
+ public Dictionary<string,string> Skus{get;set;}=new();
  public string ReportTemplate{get;set;}="";
  public string ApprovalTemplate{get;set;}="";
  public bool SaveRuns{get;set;}
@@ -36,7 +37,7 @@ public class Config {
  public string Workspace{get;set;}="";
  public string Members{get;set;}="";
  [System.Text.Json.Serialization.JsonIgnore] public string Encrypted{get;set;}="";
- public Config Clone()=>(Config)MemberwiseClone();
+ public Config Clone(){var copy=(Config)MemberwiseClone();copy.Skus=new(Skus);return copy;}
  public string Secret() => Encrypted.Length==0 ? Environment.GetEnvironmentVariable("CLICKUP_API_TOKEN")??"" :
    Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(Encrypted),null,DataProtectionScope.CurrentUser));
  public void Protect(string val)=>Encrypted=Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(val),null,DataProtectionScope.CurrentUser));
@@ -119,7 +120,7 @@ public static class Data {
  }
  public static JsonObject Record(string a,Config cfg,string reason=""){
     var now=DateTime.UtcNow.AddHours(6);
-    return new JsonObject{["ASIN"]=a,["_market"]=cfg.Market,["Date"]=(int)now.Date.ToOADate(),["Time (BDT)"]=Math.Truncate(now.TimeOfDay.TotalSeconds)/86400,
+    return new JsonObject{["ASIN"]=a,["SKU"]=cfg.Skus.GetValueOrDefault(a,""),["_market"]=cfg.Market,["Date"]=(int)now.Date.ToOADate(),["Time (BDT)"]=Math.Truncate(now.TimeOfDay.TotalSeconds)/86400,
         ["Amazon URL"]="https://www."+cfg.Host()+"/dp/"+a,["Target seller"]=cfg.Seller,["Buy Box"]="CHECK",["Check Notes"]=reason,
         ["Main Image Change Status"]="CHECK",["Title Change Status"]="CHECK",["Competitor Seller Names"]="CHECK"};
  }

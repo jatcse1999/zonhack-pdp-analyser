@@ -32,16 +32,16 @@ sealed class EditProject:Form{
     var zip=Input(l,"Postal code",p.C.Zip,"10001",225,149,197,"pin");
     void PostalHint(){zip.PlaceholderText=market.Text switch{"UK"=>"SW1A 1AA","CA"=>"M5V 2T6",_=>"10001"};}
     PostalHint();market.SelectedIndexChanged+=(_,_)=>{PostalHint();zip.Text=market.Text==p.C.Market?p.C.Zip:"";};
-    L(l,"ASIN list",18,202,125,33,11,true);
-    var ids=Input(l,"ASIN list",string.Join("\r\n",p.Items),"One ASIN or Amazon link per line",18,244,404,"",130,true);
+    L(l,"ASIN + SKU",18,202,125,33,11,true);
+    var ids=Input(l,"ASIN list",SkuInput.Format(p),"ASIN [Tab] SKU, one pair per line",18,244,404,"",130,true);
     var counter=L(l,"",18,376,403,26,9.2f,false,Slate);
-    void Count(){var a=Parse(ids.Text);counter.Text=$"{a.ids.Count} unique     /     {a.duplicates} repeated     /     {a.bad.Count} invalid";counter.ForeColor=a.bad.Count>0?Rust:Slate;}
+    void Count(){var a=SkuInput.Read(ids.Text);counter.Text=$"{a.ids.Count} unique     /     {a.duplicates} repeated     /     {a.bad.Count} invalid";counter.ForeColor=a.bad.Count>0?Rust:Slate;}
     ids.TextChanged+=(_,_)=>Count();Count();
     void Append(string s){if(!string.IsNullOrWhiteSpace(s))ids.AppendText((ids.TextLength==0?"":"\r\n")+s.Trim());}
     Act(l,"Paste","paste",181,202,102,33,()=>{if(Clipboard.ContainsText())Append(Clipboard.GetText());});
     Act(l,"Import file","import",292,202,130,33,()=>{
        using var f=new OpenFileDialog{Filter="ASIN lists|*.txt;*.csv;*.tsv"};
-       if(f.ShowDialog()==DialogResult.OK)try{Append(Import(f.FileName));}catch(Exception ex){error.Text=Err(ex);}
+       if(f.ShowDialog()==DialogResult.OK)try{Append(SkuInput.ImportFile(f.FileName));}catch(Exception ex){error.Text=Err(ex);}
     });
     var col=Act(l,"Columns  "+p.C.Active().Length,"columns",18,411,122,38,()=>{});
     col.Click+=(_,_)=>{using var pick=new ColumnPicker(p.C);if(pick.ShowDialog(this)==DialogResult.OK){p.C.Columns=pick.Selected;p.C.IncludeSync=pick.ShowSync;col.Text="Columns  "+p.C.Active().Length;}};
@@ -78,14 +78,14 @@ sealed class EditProject:Form{
     Act(footer,"Save project","save",849,13,155,42,()=>Save(false),"primary");
     void Save(bool runNow){
        try{
-         var items=Parse(ids.Text);p.Name=name.Text.Trim();p.C.Seller=seller.Text.Trim();p.C.Zip=zip.Text.Trim().ToUpperInvariant();p.C.Market=market.Text;
+         var items=SkuInput.Read(ids.Text);p.Name=name.Text.Trim();p.C.Seller=seller.Text.Trim();p.C.Zip=zip.Text.Trim().ToUpperInvariant();p.C.Market=market.Text;
          if(p.Name==""||db.Projects.Any(x=>x.Id!=p.Id&&x.Name.Equals(p.Name,StringComparison.OrdinalIgnoreCase)))ErrorAt(name,"Choose a unique project name.");
          if(items.bad.Count>0)ErrorAt(ids,"Invalid ASINs: "+string.Join(", ",items.bad.Take(4)));
          if(!Regex.IsMatch(p.C.Zip,p.C.Market=="US"?@"^\d{5}$":p.C.Market=="UK"?@"^[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}$":@"^[A-Z]\d[A-Z] ?\d[A-Z]\d$"))ErrorAt(zip,"Check the delivery postal code for "+p.C.Market+".");
          if((runNow||Schedule.Enabled)&&items.ids.Count==0)ErrorAt(ids,"Add at least one ASIN to run.");
          if(p.C.Sheet!=""&&db.Projects.Any(x=>x.Id!=p.Id&&x.C.Sheet!=""&&x.C.SheetId()==p.C.SheetId()))throw new Exception("Use a separate report sheet per project.");
          if(p.C.Sheet!=""&&db.Pc.Sheet!=""&&p.C.SheetId()==new Config{Sheet=db.Pc.Sheet}.SheetId())throw new Exception("The sync file cannot also be a report sheet.");
-         p.Items=items.ids.ToArray();Schedule.Apply(p);p.ChangesOnly=changes.Checked;
+         p.Items=items.ids.ToArray();p.C.Skus=items.skus;Schedule.Apply(p);p.ChangesOnly=changes.Checked;
          p.Approvers=string.Join(",",Regex.Split(allow.Text.Trim(),@"[\s,]+").Where(t=>t!="").Distinct());
          if(p.Approvers!=""&&!Regex.IsMatch(p.Approvers,@"^\d+(,\d+)*$"))ErrorAt(allow,"Use numeric ClickUp member IDs.");
          if(isNew||p.Enabled!=source.Enabled||p.Zone!=source.Zone||p.Days!=source.Days||p.Times!=source.Times)p.Cursor=DateTime.UtcNow;

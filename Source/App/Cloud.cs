@@ -106,7 +106,7 @@ partial class Sheets(Config cfg) {
     req.Add(new{setBasicFilter=new{filter=new{range=new{sheetId=id,startRowIndex=0,startColumnIndex=0,endColumnIndex=Fields.Length}}}});
  }
  public async Task<string> Init(bool create){
-    var meta=await Call("?fields=properties(title),sheets(properties(sheetId,title,gridProperties(rowCount)))");
+    var meta=await Call("?fields=properties(title),sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)))");
     var tabs=meta["sheets"].AsArray().Select(x=>x["properties"]).ToList();
     var used=tabs.Select(x=>(int)x["sheetId"]).ToHashSet();
     var req=new List<object>();
@@ -114,10 +114,16 @@ partial class Sheets(Config cfg) {
         var tab=tabs.FirstOrDefault(x=>x["title"].ToString()==Tabs[t]);
         if(tab!=null){
            ids[t]=(int)tab["sheetId"];sizes[t]=(int)tab["gridProperties"]["rowCount"];
-           var response=await Call("?ranges="+Range(t,"A1:AM1")+"&fields=sheets(data(rowData(values(formattedValue,note))))");
+           var response=await Call("?ranges="+Range(t,(tab["gridProperties"]["columnCount"]?.GetValue<int>()??Fields.Length)<Fields.Length?"A1:AM1":"A1:AN1")+"&fields=sheets(data(rowData(values(formattedValue,note))))");
            var cells=response["sheets"]?[0]?["data"]?[0]?["rowData"]?.AsArray().FirstOrDefault()?["values"]?.AsArray();
-           if(cells==null||cells.Count!=Fields.Length||cells[0]["note"]?.ToString()!=Marker||!cells.Select(c=>c["formattedValue"]?.ToString()).SequenceEqual(Fields))
+           bool legacy=cells?.Count==Fields.Length-1&&cells.Select(c=>c["formattedValue"]?.ToString()).SequenceEqual(Fields.Take(Fields.Length-1));
+           if(cells==null||cells[0]["note"]?.ToString()!=Marker||!legacy&&!cells.Select(c=>c["formattedValue"]?.ToString()).SequenceEqual(Fields))
               throw new Exception("Unrecognized tab "+Tabs[t]+". No changes. Choose a different sheet.");
+           if(legacy&&create){
+              int columns=tab["gridProperties"]["columnCount"]?.GetValue<int>()??Fields.Length-1;
+              if(columns<Fields.Length)req.Add(new{appendDimension=new{sheetId=ids[t],dimension="COLUMNS",length=Fields.Length-columns}});
+              req.Add(Update(ids[t],1,Fields.Length-1,new[]{Cell("SKU","SKU",true)}));
+           }
         }else if(create){
            int id=321778;while(!used.Add(id))id++;
            ids[t]=id;sizes[t]=500;NewTab(req,id,Tabs[t]);

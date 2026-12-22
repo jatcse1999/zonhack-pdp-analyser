@@ -6,7 +6,7 @@ partial class Sheets {
  static string ArchiveRange(string s)=>Escape("'"+ArchiveName+"'!"+s);
  public async Task Archive(Job job){
     if(job.Results.Count==0)return;
-    var props=(await Call("?fields=sheets(properties(sheetId,title,gridProperties(rowCount)))"))["sheets"].AsArray().Select(x=>x["properties"]).ToArray();
+    var props=(await Call("?fields=sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)))"))["sheets"].AsArray().Select(x=>x["properties"]).ToArray();
     var found=props.FirstOrDefault(x=>x["title"].ToString()==ArchiveName);
     int id=found==null?Random.Shared.Next(1000000,2000000000):(int)found["sheetId"];
     var requests=new List<object>();
@@ -22,10 +22,16 @@ partial class Sheets {
           requests.Add(new{updateDimensionProperties=new{range=new{sheetId=id,dimension="COLUMNS",startIndex=i,endIndex=i+1},properties=new{pixelSize=width},fields="pixelSize"}});
        }
     }else{
-       var response=await Call("?ranges="+ArchiveRange("A1:AO1")+"&fields=sheets(data(rowData(values(formattedValue,note))))");
+       var response=await Call("?ranges="+ArchiveRange((found["gridProperties"]["columnCount"]?.GetValue<int>()??keys.Length)<keys.Length?"A1:AO1":"A1:AP1")+"&fields=sheets(data(rowData(values(formattedValue,note))))");
        var cells=response["sheets"]?[0]?["data"]?[0]?["rowData"]?.AsArray().FirstOrDefault()?["values"]?.AsArray();
-       if(cells==null||cells.Count!=keys.Length||cells[0]["note"]?.ToString()!=ArchiveTag||!cells.Select(x=>x["formattedValue"]?.ToString()).SequenceEqual(keys))
+       bool legacy=cells?.Count==keys.Length-1&&cells.Select(x=>x["formattedValue"]?.ToString()).SequenceEqual(keys.Take(keys.Length-1));
+       if(cells==null||cells[0]["note"]?.ToString()!=ArchiveTag||!legacy&&!cells.Select(x=>x["formattedValue"]?.ToString()).SequenceEqual(keys))
           throw new Exception("Run history layout changed. Your local results are safe.");
+       if(legacy){
+          int cols=found["gridProperties"]["columnCount"]?.GetValue<int>()??keys.Length-1;
+          if(cols<keys.Length)requests.Add(new{appendDimension=new{sheetId=id,dimension="COLUMNS",length=keys.Length-cols}});
+          requests.Add(Update(id,1,keys.Length-1,new[]{Cell("SKU","SKU",true)}));
+       }
        var data=(await Call("/values/"+ArchiveRange("A:C")))["values"].AsArray();
        last=data.Count;
        foreach(var row in data.Skip(1))if(row.AsArray().Count>=3&&row[0].ToString()==job.Code)existing.Add(row[2].ToString());

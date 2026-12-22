@@ -35,6 +35,7 @@ static class Program {
  static void Main(string[] args){
     ApplicationConfiguration.Initialize();
     Test=args.Contains("--diagnose");
+    if(!Test)ClientLog.Mark("Launching "+Updates.VersionText+" / "+System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription);
     if(Test){
        Home=Path.Combine(AppContext.BaseDirectory,"test-files",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(Home);
        var window=new Form{Opacity=0,ShowInTaskbar=false};
@@ -50,26 +51,28 @@ static class Program {
        Directory.CreateDirectory(Home);
        using var single=new Mutex(true,@"Local\ZonHackPDP4",out bool created);
        if(!created){MessageBox.Show("ZonHack is already running. To switch versions, use Exit in the system tray and reopen this app.","ZonHack");return;}
-       Application.ThreadException+=(_,ev)=>MessageBox.Show(Err(ev.Exception),"ZonHack");
+       Application.ThreadException+=(_,ev)=>ClientLog.Show(ev.Exception);
+       AppDomain.CurrentDomain.UnhandledException+=(_,ev)=>ClientLog.Error(ev.ExceptionObject as Exception??new Exception("Unhandled native error"));
        bool hidden=args.Contains("--tray");
        if(!hidden){using var splash=new Splash();splash.ShowDialog();}
        while(true){
        if(!Test)_=UpdateFeed.Check();
        Session account;
        while(true){
-          account=new Session(Home);
+          ClientLog.Mark("Opening account store");account=new Session(Home);
           if(Task.Run(account.Restore).GetAwaiter().GetResult())break;
-          using var login=new SignIn(account);var answer=login.ShowDialog();
+          ClientLog.Mark("Showing login");using var login=new SignIn(account);var answer=login.ShowDialog();ClientLog.Mark("Login result "+answer);
           if(answer==DialogResult.Retry)continue;
           if(answer==DialogResult.Abort&&InstallAfterExit){Updates.Launch();return;}
           if(answer!=DialogResult.OK)return;break;
        }
-       using(var db=new Vault(Home))Application.Run(new Dashboard(db,hidden,account));
+       ClientLog.Mark("Opening workspace");
+       using(var db=new Vault(Home)){ClientLog.Mark("Creating dashboard");var main=new Dashboard(db,hidden,account);ClientLog.Mark("Starting dashboard message loop");Application.Run(main);ClientLog.Mark("Dashboard message loop exited");}
        if(InstallAfterExit){Updates.Launch();return;}
        if(SignOutRequested||!account.Remembered)Task.Run(account.Logout).GetAwaiter().GetResult();
        if(!SignOutRequested)return;SignOutRequested=false;
        }
-    }catch(Exception ex){MessageBox.Show(Err(ex),"ZonHack");}
+    }catch(Exception ex){ClientLog.Show(ex);}
  }
  public static void BackupForUpdate(){
     if(File.Exists(Path.Combine(Home,"workspace.db"))){using var vault=new Vault(Home);vault.Backup();}

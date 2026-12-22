@@ -72,6 +72,7 @@ static class Checks {
     }
     db.Pc.Connected=false;
     p.Name="WavesRx";p.Enabled=true;p.Zone="Bangladesh Standard Time";p.C.Seller="WavesRx";
+    p.C.Skus["B000000001"]="WAVES-001";p.C.Skus["B000000002"]="00042";
     p.Items=Enumerable.Range(1,85).Select(i=>"B"+i.ToString("D9")).ToArray();
     var two=p.CloneProject(db.Pc.Id);two.Name="Starbond";two.Items=p.Items.Take(60).ToArray();two.Enabled=true;two.Times="10:00";db.Pc.For(two).Trust(two);db.Save(two);
     var three=p.CloneProject(db.Pc.Id);three.Name="Sample project";three.Items=p.Items.Take(15).ToArray();db.Pc.For(three).Trust(three);db.Save(three);
@@ -136,6 +137,7 @@ static class Checks {
         foreach(var op in N(body)["requests"].AsArray()){
           if(op["addSheet"]!=null)tabs.Add(op["addSheet"].DeepClone());
           if(op["updateCells"] is JsonNode u){
+             if((int)u["start"]["rowIndex"]==0&&(int)u["start"]["columnIndex"]==41){rows[0].AsArray().Add(u["rows"][0]["values"][0].DeepClone());continue;}
              if((int)u["start"]["rowIndex"]!=rows.Count)throw new Exception("Unexpected log overwrite");
              rows.Add(u["rows"][0]["values"].DeepClone());
           }
@@ -150,6 +152,9 @@ static class Checks {
           await sheets.Archive(j);await sheets.Archive(j);
        }
        Check(rows.Count==3&&tabs.Count==1&&rows[2][8]["userEnteredValue"]["numberValue"].ToString()=="41"&&rows[1][7]["userEnteredValue"]==null,"Run history keeps both same-day values, filters fields and ignores retries");
+       rows[0].AsArray().RemoveAt(41);tabs[0]["properties"]["gridProperties"]["columnCount"]=41;
+       await sheets.Archive(p.Jobs.Last());
+       Check(rows.Count==3&&rows[0].AsArray().Count==42&&rows[0][41]["userEnteredValue"]["stringValue"].ToString()=="SKU","Legacy run history adds SKU without changing saved rows");
     }finally{Api.Fake=null;}
  }
  static async Task Repeated(){

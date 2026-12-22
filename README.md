@@ -10,7 +10,7 @@ Windows x64, .NET Desktop Runtime 8 and Microsoft Edge WebView2 Runtime are requ
 
 ## Features
 
-- Separate projects with ASIN import, marketplaces and selected report columns
+- Separate projects with ASIN and optional SKU import, marketplaces and selected report columns
 - Multiple scheduled runs per day and manual runs
 - Local SQLite storage and Google Sheets project sync
 - Saved reports and history
@@ -79,3 +79,5 @@ Run diagnostics from an extracted build folder.
 No live Google credentials or ClickUp token are needed for the isolated diagnostic suite.
 
 Third-party notices are included with the release and in the repository.
+
+See [ASIN and SKU input](docs/SKU.md) for Excel paste, CSV import and report options.

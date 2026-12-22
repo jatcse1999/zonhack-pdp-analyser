@@ -4,6 +4,7 @@ static class Offline {
 
     bool created=false;int saves=0,comments=0,messages=0;
     var cfg=new Config{Sheet=new string('S',30),Seller="Test",TaskId="https://app.clickup.com/t/demo123",Notify=true,Workspace="999",Members="123,123"};
+    cfg.Skus["B000000005"]="00015";
     cfg.Protect("fake-test-value");
     Diagnostics.Check(cfg.Secret()=="fake-test-value","Windows encrypted credential");
     var rows=new List<JsonObject>();
@@ -29,6 +30,11 @@ static class Offline {
             var req=N(body)["requests"].AsArray();
             foreach(var op in req){
                if(op["addSheet"]!=null){props.Add(op["addSheet"].DeepClone());created=true;}
+               if(op["appendDimension"]?["dimension"]?.ToString()=="COLUMNS"){
+                  int expandedId=(int)op["appendDimension"]["sheetId"];
+                  var prop=props.Single(x=>(int)x["properties"]["sheetId"]==expandedId)["properties"]["gridProperties"];
+                  prop["columnCount"]=(int)prop["columnCount"]+(int)op["appendDimension"]["length"];
+               }
                var change=op["updateDimensionProperties"];
                if(change?["fields"]?.ToString()=="hiddenByUser"){
                   var rr=change["range"];
@@ -38,7 +44,7 @@ static class Offline {
                var pos=u["start"];int id=(int)pos["sheetId"],row=(int)pos["rowIndex"],col=(int)pos["columnIndex"];
                foreach(var cell in u["rows"][0]["values"].AsArray()){
                   var value=cell["userEnteredValue"];
-                  if(col>=39||row<0||id<321778||id>321779)throw new Exception("Bad Sheets range");
+                  if(col>=Fields.Length||row<0||id<321778||id>321779)throw new Exception("Bad Sheets range");
                   if(value!=null && value["stringValue"]==null && value["numberValue"]==null)throw new Exception("Bad cell");
                   grid[(id,row,col++)]=cell;
                }
@@ -64,27 +70,27 @@ static class Offline {
            }
            return N(new{valueRanges=blocks});
         }
-        var dataRows=ranges.Select(r=>new{startRow=r.from,rowData=new[]{new{values=Enumerable.Range(r.start=="A"?0:24,r.start=="A"?39:14).Select(i=>new{formattedValue=Val(r.id,r.from,i).ToString(),note=grid.GetValueOrDefault((r.id,r.from,i))?["note"]?.ToString()}).ToArray()}}}).ToArray();
+        var dataRows=ranges.Select(r=>new{startRow=r.from,rowData=new[]{new{values=Enumerable.Range(r.start=="A"?0:24,r.start=="A"?(r.finish=="AM"?39:Fields.Length):14).Select(i=>new{formattedValue=Val(r.id,r.from,i).ToString(),note=grid.GetValueOrDefault((r.id,r.from,i))?["note"]?.ToString()}).ToArray()}}}).ToArray();
         return N(new{sheets=new[]{new{data=dataRows}}});
     };
     try{
        var sync=new Sheets(cfg);
        await sync.Init(true);
-       Diagnostics.Check(props.Count==2&&grid.Count==78,"Two separate 39-column reports");
+       Diagnostics.Check(props.Count==2&&grid.Count==Fields.Length*2,"Two separate reports with the SKU column");
        await sync.Sync(rows);await sync.Init(true);
        Diagnostics.Check(saves==1&&rows.All(x=>x.Val("_sync")=="Saved"),"Sheets save and verification");
        await Api.Send(cfg,rows,sync.Link);
        Diagnostics.Check(comments==1&&messages==1,"One task comment and DM using a mock endpoint");
        var last=rows.Last();last["PDP Title"]="Updated";last["_image"]="photo-b";
        await sync.Sync([last]);
-       Diagnostics.Check(last.Val("Title Change Status")=="Changed"&&last.Val("Main Image Change Status")=="Changed"&&grid.Count==546,"Same-day update and change detection");
+       Diagnostics.Check(last.Val("Title Change Status")=="Changed"&&last.Val("Main Image Change Status")=="Changed"&&grid.Count==Fields.Length*14,"Same-day update and change detection");
        await sync.Sync([Record(last.Val("ASIN"),cfg,"Amazon CAPTCHA")]);
        Diagnostics.Check(grid[(321778,6,6)]["userEnteredValue"]["numberValue"].ToString()=="25.2","Retained price on a later CAPTCHA");
        last["Date"]=(int)last["Date"]+1;await sync.Sync([last]);
-       Diagnostics.Check(grid.Count==585,"Next day adds only one history row");
+       Diagnostics.Check(grid.Count==Fields.Length*15,"Next day adds only one history row");
        cfg.Columns=["Sold by","Image Count"];cfg.IncludeSync=false;
        await sync.Init(true);
-       Diagnostics.Check(hidden.Count==78&&hidden.Values.Count(v=>!v)==10&&hidden[(321778,6)]&&!hidden[(321779,5)],"Hide optional columns in both tabs");
+       Diagnostics.Check(hidden.Count==Fields.Length*2&&hidden.Values.Count(v=>!v)==10&&hidden[(321778,6)]&&!hidden[(321779,5)],"Hide optional columns in both tabs");
        last["PDP Price"]=11;last["Image Count"]=8;last["Sold by"]="Test";
        await sync.Sync([last]);
        Diagnostics.Check(grid[(321778,6,6)]["userEnteredValue"]["numberValue"].ToString()=="25.2"&&grid[(321778,6,29)]["userEnteredValue"]["numberValue"].ToString()=="8","Selective writes preserve hidden price");
@@ -92,6 +98,11 @@ static class Offline {
        Diagnostics.Check(!grid.ContainsKey((321778,7,6))&&grid[(321778,7,4)]["userEnteredValue"]["stringValue"].ToString()=="CHECK","New rows skip unchecked fields and keep CHECK");
        cfg.Columns=null;await sync.Init(true);
        Diagnostics.Check(!hidden.Values.Any(x=>x),"Restore all fields without replacing report tabs");
+       foreach(var prop in props){int id=(int)prop["properties"]["sheetId"];grid.Remove((id,0,39));prop["properties"]["gridProperties"]["columnCount"]=39;}
+       await sync.Init(true);
+       Diagnostics.Check(grid[(321778,0,39)]["userEnteredValue"]["stringValue"].ToString()=="SKU"&&grid[(321778,6,6)]["userEnteredValue"]["numberValue"].ToString()=="25.2","Legacy report adds SKU without moving existing prices");
+       last["SKU"]="00015";await sync.Sync([last]);
+       Diagnostics.Check(grid[(321778,6,39)]["userEnteredValue"]["stringValue"].ToString()=="00015","Sheet SKU keeps leading zeros");
     }finally{Api.Fake=null;}
  }
 }
