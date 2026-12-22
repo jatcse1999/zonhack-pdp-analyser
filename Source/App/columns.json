@@ -1,0 +1,215 @@
+{
+  "source": [
+    [
+      "Product Name",
+      245
+    ],
+    [
+      "Child ASIN",
+      130
+    ],
+    [
+      "Parent ASIN",
+      130
+    ],
+    [
+      "SKU",
+      226
+    ],
+    [
+      "Sheet List Price",
+      122,
+      "usd"
+    ],
+    [
+      "Sheet Strikethrough",
+      157
+    ]
+  ],
+  "results": [
+    [
+      "Date",
+      114,
+      "date"
+    ],
+    [
+      "Time (BDT)",
+      110,
+      "time"
+    ],
+    [
+      "Buy Box",
+      130
+    ],
+    [
+      "Sold by",
+      162
+    ],
+    [
+      "PDP Price",
+      103,
+      "usd"
+    ],
+    [
+      "Strikethrough",
+      137,
+      null,
+      "Showing if a crossed-out price is visible. Not Showing requires a visible offer price. Blank means unknown."
+    ],
+    [
+      "Crossed Price",
+      115,
+      "usd"
+    ],
+    [
+      "Reference Type",
+      144,
+      null,
+      "Amazon may label the reference price List Price, Typical Price or Was Price."
+    ],
+    [
+      "Savings",
+      92,
+      "pct",
+      "Discount from the displayed crossed price, before coupons."
+    ],
+    [
+      "Coupon",
+      204
+    ],
+    [
+      "Deal",
+      174
+    ],
+    [
+      "Availability",
+      194
+    ],
+    [
+      "Ships from",
+      150
+    ],
+    [
+      "Delivery",
+      236
+    ],
+    [
+      "Offers",
+      84,
+      "int",
+      "Only an explicit count of offers."
+    ],
+    [
+      "Stars",
+      80,
+      "stars"
+    ],
+    [
+      "Ratings",
+      97,
+      "int"
+    ],
+    [
+      "Bought in Past Month",
+      172,
+      null,
+      "Amazon\u2019s public estimate for the listing."
+    ],
+    [
+      "Best Sellers Rank",
+      320
+    ],
+    [
+      "Badge",
+      174
+    ],
+    [
+      "Brand",
+      144
+    ],
+    [
+      "Variant",
+      230
+    ],
+    [
+      "PDP Title",
+      460
+    ],
+    [
+      "Seller ID",
+      170
+    ],
+    [
+      "Delivery ZIP",
+      112
+    ],
+    [
+      "Check Notes",
+      275
+    ],
+    [
+      "Amazon URL",
+      330
+    ],
+    [
+      "Image Count",
+      106,
+      "int",
+      "Product image thumbnails in the selected gallery. Excludes videos, 360\u00b0 views and A+ artwork."
+    ],
+    [
+      "Video Count",
+      104,
+      "int",
+      "Count displayed on the Amazon gallery video tile. Includes videos Amazon groups with this listing."
+    ],
+    [
+      "A+ Content Status",
+      142,
+      null,
+      "Visible product A+ content, including Premium A+. Brand Story alone is excluded."
+    ],
+    [
+      "Premium A+ Content Status",
+      164,
+      null,
+      "Visible Premium A+ modules."
+    ],
+    [
+      "Brand Story Status",
+      145,
+      null,
+      "Brand Story modules visible on the requested product."
+    ],
+    [
+      "Bullet Point Count",
+      123,
+      "int",
+      "Number of nonempty feature bullets in About this item."
+    ],
+    [
+      "Title Length",
+      108,
+      "int",
+      "Character count after normalizing spaces in the visible PDP title."
+    ],
+    [
+      "Title Change Status",
+      150,
+      null,
+      "Compared with the last saved title for this ASIN. Baseline means first capture."
+    ],
+    [
+      "Main Image Change Status",
+      167,
+      null,
+      "Compared using the main Amazon image ID, ignoring resize parameters. Baseline means first capture."
+    ],
+    [
+      "Competitor Seller Names",
+      264,
+      null,
+      "Visible sellers for the same ASIN, excluding your configured seller. None visible does not rule out additional sellers. CHECK means unavailable or inconclusive."
+    ]
+  ]
+}

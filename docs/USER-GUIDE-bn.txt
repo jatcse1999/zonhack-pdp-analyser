@@ -1,0 +1,123 @@
+ZonHack PDP Analyser 4.4 | Windows x64
+
+প্রজেক্ট ডিলিট
+---------------
+Projects-এ প্রজেক্ট বেছে নিচের Delete বাটন চাপুন।
+Admin-ই ডিলিট করতে পারবে। নিশ্চিত করার পর প্রজেক্ট তালিকা থেকে বাদ যাবে,
+শিডিউল বন্ধ হবে এবং বাকি queued/missed রান বাতিল হবে।
+কাজ চললে আগে Pause দিয়ে বা কাজ শেষ করে ডিলিট করুন।
+আগের CSV ও ডিলিটের আগের database snapshot থাকে।
+রিপোর্ট Google Sheet বা ClickUp task ডিলিট হয় না।
+Offline থাকলে ডিলিট লোকালে সেভ থাকে। নেট ও Drive sync এলে অন্য PC-তে পৌঁছায়।
+মুছে ফেলা project ID পুরনো কপি থেকে আবার যুক্ত হয় না।
+Sync করা সব PC-তে 4.4 বা নতুন সংস্করণ ব্যবহার করুন। পুরনো 4.3 ক্লায়েন্ট
+ডিলিটের marker পড়তে পারে না, তাই sync বন্ধ দেখাতে পারে।
+
+ClickUp মেসেজ
+---------------
+Projects-এ প্রজেক্ট বেছে Messages চাপুন। Admin ও User দুজনই পারবে।
+Run report এবং Missed run approval-এর জন্য আলাদা লেখা সেভ করা যায়।
+Use custom message চালু করে নিজের লেখা দিন। পাশের Preview নমুনা ডেটা দেখায়।
+Insert report data থেকে ক্ষেত্র বেছে Insert দিয়ে লেখার মধ্যে যোগ করুন।
+প্রতি প্রজেক্টের message template আলাদা। Drive sync-এর সঙ্গে অন্য PC-তে যাবে।
+প্রতি টেমপ্লেটে সর্বোচ্চ ৪০০০ অক্ষর। নতুন লাইন রাখা যায়।
+Save messages দিন। Cancel করলে আগের লেখা থাকে। Reset default-এর পর Save
+করলে অ্যাপের আগের standard message ফিরে আসবে।
+এখানে লেখা বদলালে ClickUp token, task, DM recipient বা notify switch বদলায় না।
+Connections-এ গন্তব্য ও completion reports আগে থেকেই চালু থাকতে হবে।
+যেসব completion report এখনও যায়নি, সেগুলো পাঠানোর সময় নতুন template ব্যবহার হয়।
+আগে পাঠানো ClickUp message এডিট করা হয় না।
+Missed-run approval-এ RUN/SKIP/DELAY-র সঠিক code সবসময় যুক্ত থাকবে।
+
+ব্যবহারযোগ্য ক্ষেত্র
+---------------------
+{project} {marketplace} {date} {time} {scheduled_time} {run_id}
+{total_asins} {checked} {remaining} {winning} {not_winning}
+{no_buy_box} {check_count} {seller} {sheet_url} {summary} {changes}
+{reason} {approval_commands}
+
+রিপোর্ট মেসেজের নমুনা
+----------------------
+Hi team,
+
+{project} PDP check is complete.
+Checked: {checked} / {total_asins}
+Winning: {winning}
+CHECK: {check_count}
+
+{changes}
+Report: {sheet_url}
+
+More বাটনে Amazon setup, Open sheet এবং Reports folder পাওয়া যাবে।
+
+চালু করা
+---------
+১. আগের অ্যাপ চললে কাজ সেভ করে system tray থেকে Exit দিন।
+২. আলাদা স্থায়ী ফোল্ডারে ZonHack-PDP.exe রাখুন এবং চালান।
+৩. প্রথমবার নিজের Admin username ও password তৈরি করুন। কোনো ডিফল্ট পাসওয়ার্ড নেই।
+৪. Keep me signed in on this PC বেছে রাখলে অ্যাপ আবার খুলে লগইন ফিরে পাওয়া যাবে।
+   Windows startup-এ শিডিউল চালাতে এটি বেছে রাখুন।
+৫. আগে Windows startup সেট থাকলে নতুন অ্যাপের Drive & PC খুলে Save & sync দিন।
+৬. Admin ও User একই Windows profile-এর বিদ্যমান workspace ব্যবহার করবে।
+   এই সংস্করণে আগের project, run history এবং Google সংযোগ ব্যবহার হয়।
+
+ইউজার নিয়ন্ত্রণ
+---------------
+Account > Users থেকে Admin নতুন User বা Admin তৈরি করতে পারবে।
+সেখানেই অ্যাকাউন্ট বন্ধ/চালু, রোল পরিবর্তন এবং password reset করা যায়।
+User আগের প্রজেক্ট রান, pause/resume, রিপোর্ট export এবং app update করতে পারবে।
+প্রজেক্ট, সংযোগ ও PC role বদলাতে Admin লাগবে।
+সবাই নিজের password বদলাতে এবং Sign out করতে পারবে।
+লোকাল অ্যাকাউন্ট একই PC ও Windows profile-এর জন্য। এগুলো Windows-এর ফাইল
+অধিকারের অতিরিক্ত সুরক্ষাসীমানা তৈরি করে না।
+প্রজেক্ট বা রিপোর্ট user অনুযায়ী আলাদা করা হয়নি।
+
+Google Drive ও রিপোর্ট
+-----------------------
+আগের মতো Drive & PC থেকে project sync এবং প্রজেক্টের Connections থেকে
+report Sheet ও ClickUp সেট করুন। প্রতিটি PC-তে নিজের Google credentials দিতে হবে।
+অন্য কাউকে অ্যাপ দেওয়ার সময় নিজের key, workspace.db, browser profile,
+session.bin বা sync-link.txt দেবেন না।
+নিচের Online / Drive / PC name / Windows বার সরানো হয়েছে।
+রান চলার অবস্থা এবং কোনো ত্রুটির বার্তা প্রয়োজন হলে দেখা যাবে।
+
+GitHub update
+---------------
+প্রথমে Admin Account > App updates-এ public GitHub repo-এর link সেভ করবে।
+User একই জায়গায় Check updates > Install and restart ব্যবহার করতে পারবে।
+রান চলাকালে Account খোলা যায় না। রান শেষ করে update দিন।
+ফাইলের নাম ZonHack-PDP.exe রাখুন, যাতে update বসানো যায়।
+অ্যাপ প্রকাশকের signature এবং downloaded file-এর SHA-256 যাচাই করে।
+update-এর আগে workspace-এর SQLite backup Backups ফোল্ডারে হয়।
+EXE-র আগের কপি ZonHack-PDP.exe.bak নামে একই install folder-এ থাকে।
+নতুন EXE হলেও LocalAppData-র project/settings অপরিবর্তিত থাকে।
+GitHub repo এখনও নির্ধারিত না থাকলে Check updates সেটি দিতে বলবে।
+এই ডাউনলোডে কোনো GitHub token নেই। Public release assets পড়তে token লাগে না।
+
+একাধিক PC-তে একই লগইন
+----------------------
+TeamServer প্যাকেজে কেন্দ্রীয় account server আছে। প্রথমে সার্ভারে
+TeamServer.exe init দিয়ে প্রথম Admin তৈরি করতে হবে।
+একই server সব PC-তে ব্যবহার করতে প্রথম setup-এ Use team server দিন।
+server আগে থেকেই চলতে হবে এবং অন্য PC থেকে পাওয়া যায় এমন HTTPS address লাগবে।
+TeamServer নিজে শুধু 127.0.0.1:47831-এ শোনে। HTTPS reverse proxy-র ব্যবস্থা
+server guide-এ আছে। hosted server এখানে deploy করা হয়নি।
+প্রজেক্টের Google Drive sync ও PC role আগের মতো আলাদা করে সেট করতে হয়।
+TeamServer শুধু login ও account permissions পরিচালনা করে।
+server বন্ধ বা network না থাকলে নতুন টিম login হয় না এবং রান থামে।
+নেট ফিরে এলে missed run-এর আগের ClickUp approval নিয়ম প্রযোজ্য হয়।
+মনে রাখা login ৩০ দিন ব্যবহার না হলে আবার password লাগবে।
+Sign out বা Admin অ্যাকাউন্ট বন্ধ/reset করলে সেশন বাতিল হয়।
+
+পরীক্ষা
+--------
+ZonHack-PDP.exe --diagnose আলাদা sample workspace-এ চলে।
+Sign-in/permissions, signed update verification, scheduling, missed approvals,
+CAPTCHA-র পর পরের ASIN এবং Sheet logic নমুনা ডেটা দিয়ে পরীক্ষা করা হয়েছে।
+live Google Sheet বা ClickUp-এ টেস্ট মেসেজ পাঠানো হয়নি।
+GitHub release এখনও publish করা হয়নি।
+
+প্রয়োজন
+--------
+Windows x64, .NET Desktop Runtime 8 এবং WebView2 Runtime।
+এই PC-তে এগুলো আছে। অন্য PC-তে না থাকলে Microsoft থেকে ইনস্টল করতে হবে।

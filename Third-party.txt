@@ -1,0 +1,9 @@
+Microsoft.Data.Sqlite 8.0.0 and Microsoft.Data.Sqlite.Core 8.0.0
+Copyright (c) .NET Foundation and Contributors
+MIT license https://github.com/dotnet/efcore/blob/v8.0.0/LICENSE.txt
+
+SQLitePCLRaw 2.1.6
+Copyright (c) 2014-2023 SourceGear, LLC and contributors
+Apache License 2.0 https://github.com/ericsink/SQLitePCL.raw/blob/v2.1.6/LICENSE.TXT
+
+SQLite core is public domain https://sqlite.org/copyright.html

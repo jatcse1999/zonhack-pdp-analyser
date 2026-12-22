@@ -1,0 +1,193 @@
+namespace PDP;
+sealed class Engine {
+    public readonly Vault DB;
+    public readonly Drive Drive;
+    public Device PC=>DB.Pc;
+    public Action<string> Refresh=_=>{};
+    public bool Busy,Online,Pause,Running;
+    public string Current="",LastError="";
+    public DateTime Started=DateTime.UtcNow;
+    DateTime nextSync,nextApproval,retry;
+    bool probed;
+    internal Func<string,Config,Task<JsonObject>> TestRead;
+    readonly Dictionary<string,DateTime> asked=new();
+    public Func<Task<bool>> Probe=Internet;
+    public Func<Task> AccessCheck=()=>Task.CompletedTask;
+    static readonly HttpClient network=new(new HttpClientHandler{AllowAutoRedirect=false}){Timeout=TimeSpan.FromSeconds(6)};
+    static async Task<bool> Internet(){
+        if(!System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable())return false;
+        foreach(var url in new[]{"https://www.google.com/generate_204","https://www.microsoft.com/"}){
+           try{using var r=await network.GetAsync(url,HttpCompletionOption.ResponseHeadersRead);if((int)r.StatusCode is >=200 and <400)return true;}catch{}
+        }
+        return false;
+    }
+    public Engine(Vault db){
+        DB=db;Drive=new(db);
+        foreach(var p in DB.Projects.Where(Owner)){
+           bool change=false;
+           foreach(var j in p.Jobs.Where(j=>j.State is "Running" or "Approved" or "Queued")){
+              j.Wait("Interrupted before restart");change=true;
+           }
+           if(change){p.Log("Recovery requires approval");DB.Save(p);}
+        }
+    }
+    public bool Owner(Project p)=>!p.Deleted&&p.Owner==PC.Id&&!PC.For(p).Viewer;
+    public bool Trusted(Project p)=>PC.For(p).Trusted==Access.Route(p);
+    public void Status(string text){Current=text;Refresh(text);}
+    public void Alert(Project p,string why){
+       if(p.Trouble!=why){p.Trouble=why;p.Log(why);DB.Save(p);}
+       LastError=p.Name+" • "+why;Status(LastError);
+    }
+    void Scan(DateTime now){
+       foreach(var p in DB.Projects.Where(Owner)){
+          bool edit=p.Scan(now,Started,Online);
+          foreach(var j in p.Jobs.Where(j=>!j.Finished)){
+             string old=j.State;
+             if(j.State=="Delayed"&&j.Ready<=now){
+                if(!Online||j.Ready<Started||now-j.Ready>TimeSpan.FromSeconds(75))j.Wait("Delayed start missed");
+                else j.State="Approved";
+             }
+             if(!Online&&j.State is "Queued" or "Approved")j.Wait("Internet unavailable");
+             if(old!=j.State){edit=true;p.Log(j.State+" • "+j.Code+" "+j.Reason);}
+          }
+          if(edit)DB.Save(p);
+       }
+    }
+    public async Task Tick(bool force=false){
+       if(Busy)return;Busy=true;
+       try{
+          await AccessCheck();
+          bool prior=Online;
+          Online=await Probe();
+          var now=DateTime.UtcNow;
+          if(probed&&!prior&&Online){
+             foreach(var p in DB.Projects.Where(Owner))if(p.Scan(now,Started,false))DB.Save(p);
+          }
+          probed=true;LastError="";Scan(now);
+          if(!Online){
+             Drive.Status=PC.Connected?"Offline • pending":"Local only";
+             Status("Offline. Scheduled starts are held for approval.");return;
+          }
+          if(!prior)force=true;
+          if(PC.Connected&&(force||now>=nextSync||DB.AllProjects.Any(p=>p.Dirty))){
+              await Drive.Sync();nextSync=DateTime.UtcNow.AddSeconds(50);
+              foreach(var p in DB.Projects.ToArray()){
+                 if(!Owner(p)&&PC.For(p).Backup&&!PC.For(p).Viewer&&Trusted(p)&&now-p.Beat>TimeSpan.FromMinutes(p.Running?15:8)){
+                    p.Own(PC.Id);p.Log("Backup PC assumed ownership");DB.Save(p);
+                    foreach(var j in p.Jobs.Where(j=>j.State is "Queued" or "Approved" or "Running"))j.Wait("Backup takeover");
+                    DB.Save(p);
+                 }
+                 if(Owner(p)&&now-p.Beat>TimeSpan.FromMinutes(2)){p.Beat=now;DB.Save(p);}
+              }
+              Scan(now);
+          }
+          if(PC.Connected&&DB.AllProjects.Any(x=>x.Dirty))await Drive.Sync();
+          bool poll=force||now>=nextApproval;
+          if(poll)nextApproval=now.AddSeconds(45);
+          foreach(var p in DB.Projects.Where(Owner).ToArray()){
+             if(!Trusted(p)){p.Trouble="Review connections in Edit before running on this PC.";continue;}
+             if(p.Trouble.StartsWith("Review connections"))p.Trouble="";
+             if(poll){
+                foreach(var j in p.Jobs.Where(j=>j.State is "Missed" or "Awaiting").OrderBy(j=>asked.GetValueOrDefault(j.Id)).Take(5).ToArray()){
+                   asked[j.Id]=now;
+                   if(p.C.TaskId==""){p.Trouble="Missed run • configure a ClickUp task in Edit.";break;}
+                   try{
+                      var old=j.State;await Approvals.Handle(p,j,PC.Credentials(p));
+                      if(old!=j.State){p.Trouble="";DB.Save(p);}
+                   }catch(Exception ex){Alert(p,Err(ex));break;}
+                }
+             }
+             if(force||now>=retry)await Outbox(p);
+          }
+          if(now>=retry||force)retry=DateTime.UtcNow.AddMinutes(2);
+          if(PC.Connected&&DB.AllProjects.Any(x=>x.Dirty))await Drive.Sync();
+          var candidate=DB.Projects.Where(p=>Owner(p)&&Trusted(p)&&!p.Jobs.Any(j=>j.State=="Paused")).SelectMany(p=>p.Jobs.Select(j=>(p,j))).Where(x=>x.j.State is "Queued" or "Approved").OrderBy(x=>x.j.Ready).FirstOrDefault();
+          if(candidate.j!=null)await Execute(candidate.p,candidate.j);
+          else Status(LastError);
+       }catch(Exception e){
+          LastError=Err(e);
+          foreach(var p in DB.Projects.Where(Owner)){
+             foreach(var j in p.Jobs.Where(x=>x.State is "Queued" or "Approved" or "Running")){
+                j.Wait("Run blocked: "+LastError);p.Log(j.Reason);DB.Save(p);
+             }
+          }
+          Status(LastError);
+       }finally{Busy=Running=false;Refresh(Current);}
+    }
+    async Task Execute(Project p,Job j){
+       if(j.Items.Length==0){j.State="Skipped";j.Reason="Empty ASIN list";DB.Save(p);return;}
+       Pause=false;Running=true;
+       j.State="Running";p.Beat=DateTime.UtcNow;DB.Save(p);
+       if(PC.Connected){
+          await Drive.Sync();
+          if(!ReferenceEquals(DB.Projects.Find(x=>x.Id==p.Id),p)||!Owner(p)||j.State!="Running")return;
+       }
+       var cfg=PC.Credentials(p,j.Options);
+       Status(p.Name+"   •   Starting Amazon "+cfg.Market);
+       try{
+         bool mock=Program.Test&&TestRead!=null;
+         using var rd=mock?null:new Reader(cfg);if(!mock){await rd.Start();await rd.Location(cfg.Zip);}
+         DateTime sent=DateTime.UtcNow;
+         while(j.Results.Count<j.Items.Length){
+            await AccessCheck();
+            if(Pause){j.State="Paused";j.Reason="Paused by operator";break;}
+            string asin=j.Items[j.Results.Count];
+            Status(p.Name+"   •   "+asin+"   •   "+(j.Results.Count+1)+" / "+j.Items.Length);
+            if(!mock&&!System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable()||j.Results.Count%5==0&&!await Probe()){
+                Online=false;j.Wait("Network lost during run");break;
+            }
+            var d=mock?await TestRead(asin,cfg):await rd.Read(asin,cfg);
+            if(d.Val("Buy Box")=="CHECK"&&!await Probe()){
+                Online=false;j.Wait("Network lost during run");break;
+            }
+            p.Changes(j,d);d["_sync"]=cfg.Sheet==""?"Local":"Pending";
+            cfg.Project(d);j.Results.Add(d);p.Beat=DateTime.UtcNow;DB.Save(p);
+            Scan(DateTime.UtcNow);
+            if(j.Results.Count%10==0||DateTime.UtcNow-sent>TimeSpan.FromMinutes(2)){
+               sent=DateTime.UtcNow;
+               j.Export(p.Id);
+               if(PC.Connected){
+                  await Drive.Sync();
+                  if(!ReferenceEquals(DB.Projects.Find(x=>x.Id==p.Id),p))return;
+               }
+            }
+            if(!mock&&j.Results.Count<j.Items.Length)await Task.Delay(2250);
+         }
+         if(j.Results.Count==j.Items.Length){
+            j.State="Done";j.Reason="";j.NeedsSheet=cfg.Sheet!="";
+            j.NeedsMessage=cfg.Notify&&(!p.ChangesOnly||j.Alerts!=""||j.Results.Any(d=>d.Val("Buy Box")=="CHECK"));
+         }
+       }catch(Exception ex){j.Wait("Interrupted: "+Err(ex));}
+       p.Log(j.Code+"   "+j.State+"   "+j.Results.Count+"/"+j.Items.Length+"   "+j.Reason);
+       DB.Save(p);j.Export(p.Id);
+       if(PC.Connected&&Online){
+          await Drive.Sync();
+          if(!ReferenceEquals(DB.Projects.Find(x=>x.Id==p.Id),p)||!Owner(p))return;
+       }
+       if(Online)await Outbox(p);
+       if(PC.Connected&&Online&&p.Dirty)await Drive.Sync();
+       Status(p.Name+"   •   "+j.State+"   "+j.Results.Count+"/"+j.Items.Length+"   "+j.Reason+" "+p.Trouble);
+    }
+    public async Task Outbox(Project p){
+       if(p.Deleted)return;
+       foreach(var j in p.Jobs.Where(j=>j.State=="Done"&&(j.NeedsSheet||j.NeedsMessage)).OrderBy(j=>j.Due).ToArray()){
+          try{
+             var c=PC.Credentials(p,j.Options);
+             if(j.NeedsSheet){
+                if(c.Sheet!=p.C.Sheet)throw new Exception("Report destination changed. Review pending report.");
+                var sheets=new Sheets(c);await sheets.Init(true);
+                foreach(var batch in j.Results.Chunk(10))await sheets.Sync(batch.ToList());
+                if(c.SaveRuns)await sheets.Archive(j);
+                j.SheetLink=sheets.Link;j.NeedsSheet=false;DB.Save(p);j.Export(p.Id);
+             }
+             if(j.NeedsMessage){
+                if(c.TaskId!=p.C.TaskId||c.Workspace!=p.C.Workspace||c.Members!=p.C.Members)throw new Exception("ClickUp destination changed. Review pending report.");
+                c.ReportTemplate=p.C.ReportTemplate;
+                await Api.Send(c,j.Results,j.SheetLink,j.Alerts,p,j);
+                j.NeedsMessage=false;
+             }
+             j.Log="";p.Trouble="";p.Log("Delivery completed   "+j.Code);DB.Save(p);
+          }catch(Exception ex){j.Log=Err(ex);Alert(p,j.Log);break;}
+       }
+    }
+}

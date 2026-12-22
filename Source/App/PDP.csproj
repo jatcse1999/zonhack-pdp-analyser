@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup>
+<TargetFramework>net8.0-windows</TargetFramework>
+<OutputType>WinExe</OutputType><UseWindowsForms>true</UseWindowsForms>
+<AssemblyName>ZonHack-PDP</AssemblyName><RootNamespace>PDP</RootNamespace><ApplicationIcon>app.ico</ApplicationIcon>
+<ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable>
+<PublishSingleFile>true</PublishSingleFile><SelfContained>false</SelfContained>
+<RuntimeIdentifier>win-x64</RuntimeIdentifier><UpdateRepository Condition="'$(UpdateRepository)' == ''">jatcse1999/zonhack-pdp-analyser</UpdateRepository><IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+<DebugType>none</DebugType><NuGetAudit>false</NuGetAudit><Version>4.4.1</Version><ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode><Product>ZonHack PDP Analyser</Product>
+</PropertyGroup>
+<ItemGroup>
+<PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.0" />
+<PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3967.48" />
+<AssemblyMetadata Include="UpdateRepository" Value="$(UpdateRepository)" />
+<EmbeddedResource Include="*.js;columns.json" LogicalName="%(Filename)%(Extension)" />
+</ItemGroup>
+<Target Name="SkipWpf" BeforeTargets="ResolveAssemblyReferences">
+<ItemGroup><Reference Remove="@(Reference)" Condition="'%(Filename)'=='Microsoft.Web.WebView2.Wpf'" /></ItemGroup>
+</Target></Project>
+

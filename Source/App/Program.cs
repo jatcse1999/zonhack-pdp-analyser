@@ -1,0 +1,79 @@
+using static PDP.Theme;
+namespace PDP;
+sealed class ReportView:Form{
+ public ReportView(Job j){
+    Base(this,"ZonHack   /   "+j.Title+"   /   "+j.Code,1030,600);
+    var q=FieldsUI.Input(this,"Search","","Search selected columns",18,12,277,"search");var f=FieldsUI.Choice(this,"Filter results",305,12,163);
+    f.Items.AddRange(["All results","Winning","Not Winning","Offer found","No Buy Box","CHECK"]);f.SelectedIndex=0;
+    var fields=j.Options.Active();
+    var grid=new SmoothGrid{Bounds=new(18,63,993,431),Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Bottom|AnchorStyles.Right,ReadOnly=true,AllowUserToAddRows=false,RowHeadersVisible=false,AllowUserToDeleteRows=false,BackgroundColor=Color.White,BorderStyle=BorderStyle.None,SelectionMode=DataGridViewSelectionMode.FullRowSelect,ColumnHeadersHeight=42,EnableHeadersVisualStyles=false};
+    grid.ColumnHeadersDefaultCellStyle.BackColor=Art.Navy;grid.ColumnHeadersDefaultCellStyle.ForeColor=Color.White;
+    foreach(var k in fields)grid.Columns.Add(new DataGridViewTextBoxColumn{HeaderText=k,Width=k=="PDP Title"?360:Math.Max(k.Length*9,135),Frozen=k=="ASIN"});
+    Controls.Add(grid);
+    void Fill(){
+       grid.Rows.Clear();foreach(var row in j.Results)if((f.SelectedIndex==0||row.Val("Buy Box")==f.Text)&&fields.Any(k=>row.Display(k).Contains(q.Text.Trim(),StringComparison.OrdinalIgnoreCase))){
+          int i=grid.Rows.Add(fields.Select(k=>(object)row.Display(k)).ToArray());grid.Rows[i].Tag=row;
+       }
+    }
+    grid.CellDoubleClick+=(_,e)=>{if(e.RowIndex<0)return;var row=(JsonObject)grid.Rows[e.RowIndex].Tag;
+       using var detail=new Form();Base(detail,row.Val("ASIN"),685,535);
+       detail.Controls.Add(new TextBox{Multiline=true,ReadOnly=true,BackColor=Color.White,Dock=DockStyle.Fill,ScrollBars=ScrollBars.Vertical,Text=string.Join("\r\n\r\n",fields.Select(k=>k+"    "+row.Display(k)))});
+       detail.ShowDialog(this);
+    };
+    q.TextChanged+=(_,_)=>Fill();f.SelectedIndexChanged+=(_,_)=>Fill();Fill();
+    B(this,"Copy CHECK",480,12,143,40,(_,_)=>{var s=string.Join("\r\n",j.Results.Where(r=>r.Val("Buy Box")=="CHECK").Select(x=>x.Val("ASIN")));if(s!="")Clipboard.SetText(s);});
+    B(this,"Export CSV",636,12,136,40,(_,_)=>{using var d=new SaveFileDialog{Filter="CSV|*.csv",FileName=j.Code+".csv"};if(d.ShowDialog()==DialogResult.OK)Csv(d.FileName,j.Results,j.Options);},true);
+    var notes=FieldsUI.Input(this,"Run notes",(j.Log+" "+j.Reason+"\r\n"+(j.Alerts==""?"No detected changes":j.Alerts.Replace("\n","\r\n"))).Trim(),"",18,507,993,"",76,true);
+    notes.ReadOnly=true;notes.Font=F(10);notes.Parent.Anchor=AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right;
+ }
+}
+static class Program {
+ public static bool Test;
+ public static bool InstallAfterExit,SignOutRequested;
+ [STAThread]
+ static void Main(string[] args){
+    ApplicationConfiguration.Initialize();
+    Test=args.Contains("--diagnose");
+    if(Test){
+       Home=Path.Combine(AppContext.BaseDirectory,"test-files",Guid.NewGuid().ToString("N"));Directory.CreateDirectory(Home);
+       var window=new Form{Opacity=0,ShowInTaskbar=false};
+       window.Shown+=async (_,_)=>{try{
+          File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"diagnostic.txt"),"ZonHack "+Updates.VersionText+" tests\n");
+          await Diagnostics.Run(args);
+          await Checks.Run();
+       }catch(Exception ex){Diagnostics.Log(ex.ToString());Environment.ExitCode=1;}finally{window.Close();}};
+       Application.Run(window);return;
+    }
+    try{
+       if(args.FirstOrDefault()=="--finish-update"){Updates.Install(args);return;}
+       Directory.CreateDirectory(Home);
+       using var single=new Mutex(true,@"Local\ZonHackPDP4",out bool created);
+       if(!created){MessageBox.Show("ZonHack is already running. To switch versions, use Exit in the system tray and reopen this app.","ZonHack");return;}
+       Application.ThreadException+=(_,ev)=>MessageBox.Show(Err(ev.Exception),"ZonHack");
+       bool hidden=args.Contains("--tray");
+       if(!hidden){using var splash=new Splash();splash.ShowDialog();}
+       while(true){
+       Session account;
+       while(true){
+          account=new Session(Home);
+          if(Task.Run(account.Restore).GetAwaiter().GetResult())break;
+          using var login=new SignIn(account);var answer=login.ShowDialog();
+          if(answer==DialogResult.Retry)continue;
+          if(answer!=DialogResult.OK)return;break;
+       }
+       using(var db=new Vault(Home))Application.Run(new Dashboard(db,hidden,account));
+       if(InstallAfterExit){Updates.Launch();return;}
+       if(SignOutRequested||!account.Remembered)Task.Run(account.Logout).GetAwaiter().GetResult();
+       if(!SignOutRequested)return;SignOutRequested=false;
+       }
+    }catch(Exception ex){MessageBox.Show(Err(ex),"ZonHack");}
+ }
+ public static void Capture(Form window,string name){
+    window.Update();using var image=new Bitmap(window.ClientSize.Width,window.ClientSize.Height);
+    using var full=new Bitmap(window.Width,window.Height);
+    window.DrawToBitmap(full,new Rectangle(Point.Empty,window.Size));
+    Point start=window.PointToScreen(Point.Empty)-new Size(window.Location);
+    using(var g=Graphics.FromImage(image))g.DrawImageUnscaled(full,-start.X,-start.Y);
+    image.Save(Path.Combine(AppContext.BaseDirectory,name+".png"));
+ }
+}
