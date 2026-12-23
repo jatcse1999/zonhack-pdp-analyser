@@ -36,18 +36,11 @@ The diagnostic suite verifies the test action with mock endpoints. It also
 runs two sample ASIN jobs and verifies automatic Sheet and ClickUp delivery
 without using Send report, including a second run with no data changes.
 
-## Compact ClickUp reports (4.9.1)
+## Summary-only ClickUp reports (4.9.3)
 
-Default notifications contain the project, summary counts, report link and only
-the ASIN/SKU entries with actual field changes. Unchanged runs say No changes
-detected. All collected ASIN rows still go to Google Sheets and local reports.
-Custom message templates remain editable and are preserved.
-
-## Grouped report layout (4.9.2)
-
-Default ClickUp reports have a project heading, a separate run summary and a
-numbered block for each changed ASIN/SKU. Each changed field is a bullet with
-its previous and current values. Multiple changes to one ASIN stay together.
-The full Google Sheet link appears at the bottom. No table or horizontal
-scrolling is needed. All collected rows still save to Sheets and local reports.
-Custom templates remain unchanged; disable Use custom message to use the default.
+Default notifications show the project, marketplace, date, summary counts and
+full Google Sheet link. They do not list ASINs, SKUs or individual field changes,
+even when a run finds changes. Runs with no changes use the same summary layout.
+All collected ASIN results continue to save in Sheets and local reports.
+Existing custom templates are preserved; disable Use custom message in Messages
+and save the project to use the summary-only default.
