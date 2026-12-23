@@ -10,6 +10,7 @@ sealed class Engine {
     DateTime nextSync,nextApproval,retry;
     bool probed;
     internal Func<string,Config,Task<JsonObject>> TestRead;
+    internal Func<Job,Config,Task<string>> TestDeliverSheet;
     readonly Dictionary<string,DateTime> asked=new();
     public Func<Task<bool>> Probe=Internet;
     public Func<Task> AccessCheck=()=>Task.CompletedTask;
@@ -172,23 +173,31 @@ sealed class Engine {
     public async Task Outbox(Project p){
        if(p.Deleted)return;
        foreach(var j in p.Jobs.Where(j=>j.State=="Done"&&(j.NeedsSheet||j.NeedsMessage)).OrderBy(j=>j.Due).ToArray()){
-          try{
-             var c=PC.Credentials(p,j.Options);
-             if(j.NeedsSheet){
-                if(c.Sheet!=p.C.Sheet)throw new Exception("Report destination changed. Review pending report.");
-                var sheets=new Sheets(c);await sheets.Init(true);
-                foreach(var batch in j.Results.Chunk(10))await sheets.Sync(batch.ToList());
-                if(c.SaveRuns)await sheets.Archive(j);
-                j.SheetLink=sheets.Link;j.NeedsSheet=false;DB.Save(p);j.Export(p.Id);
-             }
-             if(j.NeedsMessage){
-                if(c.TaskId!=p.C.TaskId||c.Workspace!=p.C.Workspace||c.Members!=p.C.Members)throw new Exception("ClickUp destination changed. Review pending report.");
+          var errors=new List<string>();var c=PC.Credentials(p,j.DeliveryOptions??j.Options);
+          if(j.NeedsSheet){
+             try{
+                if(c.Sheet!=p.C.Sheet)throw new Exception("Report destination changed. Use History > Send report with current settings.");
+                if(Program.Test&&TestDeliverSheet!=null)j.SheetLink=await TestDeliverSheet(j,c);
+                else{
+                   var sheets=new Sheets(c);await sheets.Init(true);
+                   foreach(var batch in j.Results.Chunk(10))await sheets.Sync(batch.ToList());
+                   if(c.SaveRuns)await sheets.Archive(j);
+                   j.SheetLink=sheets.Link;
+                }
+                j.NeedsSheet=false;j.SheetDelivered=true;DB.Save(p);j.Export(p.Id);p.Log("Google Sheets saved   "+j.Code);
+             }catch(Exception ex){errors.Add("Google Sheets: "+Err(ex));}
+          }
+          if(j.NeedsMessage){
+             try{
+                if(c.TaskId!=p.C.TaskId||c.Workspace!=p.C.Workspace||c.Members!=p.C.Members)throw new Exception("ClickUp destination changed. Use History > Send report with current settings.");
                 c.ReportTemplate=p.C.ReportTemplate;
-                await Api.Send(c,j.Results,j.SheetLink,j.Alerts,p,j);
-                j.NeedsMessage=false;
-             }
-             j.Log="";p.Trouble="";p.Log("Delivery completed   "+j.Code);DB.Save(p);
-          }catch(Exception ex){j.Log=Err(ex);Alert(p,j.Log);break;}
+                await Api.Send(c,j.Results,j.SheetLink,j.Alerts,p,j,j.NeedsSheet?"Google Sheets update pending. Results are saved locally.":"");
+                j.NeedsMessage=false;j.MessageDelivered=true;DB.Save(p);p.Log("ClickUp report sent   "+j.Code);
+             }catch(Exception ex){errors.Add("ClickUp: "+Err(ex));}
+          }
+          j.Log=string.Join("  |  ",errors);
+          if(errors.Count==0){p.Trouble="";p.Log("Delivery completed   "+j.Code);DB.Save(p);}
+          else{Alert(p,j.Log);DB.Save(p);}
        }
     }
 }

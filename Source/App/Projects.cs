@@ -17,6 +17,9 @@ sealed class Job {
  public string[] Items{get;set;}=[];
  public List<JsonObject> Results{get;set;}=[];
  public Config Options{get;set;}
+ public Config DeliveryOptions{get;set;}
+ public bool SheetDelivered{get;set;}
+ public bool MessageDelivered{get;set;}
  public bool NeedsSheet{get;set;}
  public bool NeedsMessage{get;set;}
  public string Alerts{get;set;}="";
@@ -25,6 +28,12 @@ sealed class Job {
  public string ApprovalTask{get;set;}="";
  public string Approvers{get;set;}="";
  public string Title{get;set;}="";
+ public string DeliveryStatus(){
+    var c=DeliveryOptions??Options;
+    string sheets=NeedsSheet?"Pending":SheetDelivered?"Saved":string.IsNullOrEmpty(c?.Sheet)?"Not configured":"Not pending";
+    string clickup=NeedsMessage?"Pending":MessageDelivered?"Sent":c?.Notify!=true?"Off":"Not pending";
+    return "Sheets: "+sheets+"  /  ClickUp: "+clickup;
+ }
  public bool Finished=>State is "Done" or "Skipped";
  public void Wait(string why){
     State="Missed";Reason=why;Code=Ticket();Comment="";Asked=0;ApprovalTask="";Approvers="";
@@ -115,6 +124,19 @@ sealed class Project {
     job.Options.Brand=Name;job.Options.Key="";job.Options.Encrypted="";
     if(reason!="")job.Wait(reason);
     Jobs.Add(job);Log($"{job.Code}   {job.State}   {reason}");return job;
+ }
+ public void PrepareDelivery(Job job){
+    if(Deleted||job.State!="Done"||job.Results.Count==0||!Jobs.Contains(job))throw new Exception("Choose a completed run with saved results.");
+    bool pending=job.NeedsSheet||job.NeedsMessage;
+    if(!pending){job.NeedsSheet=C.Sheet!="";job.NeedsMessage=C.Notify;}
+    if(!job.NeedsSheet&&!job.NeedsMessage)throw new Exception("Add a report Sheet or turn completion reports ON in Connections first.");
+    if(job.NeedsSheet&&C.Sheet=="")throw new Exception("Add the report Sheet in Connections.");
+    if(job.NeedsMessage&&!C.Notify)throw new Exception("Turn completion reports ON in Connections.");
+    var target=(job.DeliveryOptions??job.Options).Clone();
+    if(job.NeedsSheet){target.Sheet=C.Sheet;target.SaveRuns=C.SaveRuns;job.SheetDelivered=false;}
+    if(job.NeedsMessage){target.Notify=C.Notify;target.TaskId=C.TaskId;target.Workspace=C.Workspace;target.Members=C.Members;job.MessageDelivered=false;}
+    target.ReportTemplate=C.ReportTemplate;job.DeliveryOptions=target;job.Log="";
+    Log("Report delivery requested   "+job.Code);
  }
  public bool Scan(DateTime now,DateTime since,bool online){
     if(Deleted||!Enabled||Cursor>=now)return false;

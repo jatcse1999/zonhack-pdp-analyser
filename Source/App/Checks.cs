@@ -124,6 +124,7 @@ static class Checks {
     await ReportChecks.Run();
     await ClickUpChecks.Run();
     await MenuChecks.Run();
+    await DeliveryChecks.Run();
     Log("ZonHack tests completed");
  }
  static async Task ArchiveTest(){

@@ -43,12 +43,12 @@ class Connections:Form {
     FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;MinimizeBox=false;StartPosition=FormStartPosition.CenterParent;
     Value=c.Clone();
     var g=Section(this,"Google Sheets","sheet",16,14,732,286);
-    runs=Switch(g,"Keep a separate Run history tab",c.SaveRuns,456,13,257);
+    runs=StatusSwitch(g,"Run history",c.SaveRuns,456,13,257);
     (sheet,key,email)=Google(g,"Report spreadsheet  ·  Optional for local CSV",c.Sheet,c.Key);
     Theme.L(g,"Give this account Editor access to the report spreadsheet.",19,245,692,30,9.4f,false,Theme.Slate);
     key.TextChanged+=(_,_)=>Email();Email();
     var m=Section(this,"ClickUp","link",16,312,732,253);
-    notify=Switch(m,"Send completion reports",c.Notify,493,13,221);
+    notify=StatusSwitch(m,"Completion reports",c.Notify,493,13,221);
     Caption(m,"Personal API token",19,57,327);Caption(m,"Task URL or ID for comments",371,57,335);
     secret=Input(m,"Personal API token","",c.Encrypted!=""?"Saved • leave blank to keep":"Enter your token",18,81,341,"key");secret.UseSystemPasswordChar=true;
     task=Input(m,"Task URL or ID",c.TaskId,"Paste a task link or ID",370,81,344,"link");
@@ -74,6 +74,11 @@ class Connections:Form {
        }catch(Exception ex){Error(ex);}finally{checking=false;test.Enabled=save.Enabled=true;}
     },true);
     FormClosing+=(_,a)=>a.Cancel=checking;
+ }
+ static CheckBox StatusSwitch(Control parent,string label,bool enabled,int x,int y,int w){
+    var box=new CheckBox{Bounds=new(x,y,w,34),Appearance=Appearance.Button,FlatStyle=FlatStyle.Flat,TextAlign=ContentAlignment.MiddleCenter,Checked=enabled,Font=Theme.F(9.5f,true),Cursor=Cursors.Hand,UseMnemonic=false};
+    void PaintState(){box.Text=label+(box.Checked?" ON":" OFF");box.BackColor=box.Checked?Theme.Teal:Color.FromArgb(239,244,247);box.ForeColor=box.Checked?Color.White:Theme.Slate;box.FlatAppearance.BorderColor=Theme.Line;box.FlatAppearance.CheckedBackColor=Theme.Teal;box.FlatAppearance.MouseOverBackColor=box.Checked?Color.FromArgb(0,105,94):Color.FromArgb(225,239,236);}
+    box.CheckedChanged+=(_,_)=>PaintState();PaintState();parent.Controls.Add(box);return box;
  }
  void Email(){
     if(Program.Test){email.Text="project-reports@example.invalid";return;}

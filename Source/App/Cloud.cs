@@ -92,9 +92,10 @@ static class Api {
     if(block.Length>0)parts.Add(block.ToString().TrimEnd('\n'));
     return parts.ToArray();
  }
- public static async Task Send(Config c,List<JsonObject> rows,string link,string changes="",Project project=null,Job job=null){
+ public static async Task Send(Config c,List<JsonObject> rows,string link,string changes="",Project project=null,Job job=null,string deliveryNote=""){
     c.CheckNotify();
     string key=c.Secret(),msg=MessageText.Completion(c,rows,link,changes,project,job),chat="https://api.clickup.com/api/v3/workspaces/"+c.Workspace+"/chat/channels/";
+    if(deliveryNote!="")msg+="\n\n"+deliveryNote;
     var parts=Parts(msg);
     var errors=new List<string>();
     if(c.TaskKey()!="")try{foreach(var part in parts)await Request("https://api.clickup.com/api/v2/task/"+c.TaskKey()+"/comment",key,new{comment_text=part,notify_all=false},true);}catch(Exception ex){errors.Add("Task: "+Err(ex));}

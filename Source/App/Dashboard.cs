@@ -147,6 +147,7 @@ sealed class Dashboard:Form {
     Btn(commands,"versions","Versions","clock",Versions);
     Btn(commands,"details","View results","sheet",ShowDetails);
     Btn(commands,"again","Run again","play",Again,"primary");
+    Btn(commands,"deliver","Send report","export",Deliver,"primary");
     Btn(commands,"retry","Retry CHECK","retry",Retry);
     Btn(commands,"amazon","Amazon setup","globe",()=>_=Amazon());
     Btn(commands,"pause","Pause run","stop",()=>{engine.Pause=true;Notice("Pausing after the current ASIN.");});
@@ -260,7 +261,7 @@ sealed class Dashboard:Form {
        foreach(var entry in db.Projects.SelectMany(p=>p.Events.Select(e=>(p,e))).OrderByDescending(a=>a.e))Add(entry.p,null,entry.p.Name,entry.e);
     }else{
        foreach(var pair in db.Projects.SelectMany(p=>p.Jobs.Select(j=>(p,j))).Where(t=>screen==2||!t.j.Finished||t.j.NeedsSheet||t.j.NeedsMessage).OrderByDescending(t=>t.j.Due)){
-           var j=pair.j;Add(pair.p,j,pair.p.Name,j.Due.ToLocalTime().ToString("dd MMM yy HH:mm"),j.Code,j.State,j.Results.Count+" / "+j.Items.Length,j.Log!=""?j.Log:j.State=="Delayed"?"Until "+j.Ready.ToLocalTime():j.Reason!=""?j.Reason:j.Alerts!=""?Sh(j.Alerts,80):j.Manual?"Manual":"Scheduled");
+           var j=pair.j;Add(pair.p,j,pair.p.Name,j.Due.ToLocalTime().ToString("dd MMM yy HH:mm"),j.Code,j.State,j.Results.Count+" / "+j.Items.Length,j.State=="Done"?j.DeliveryStatus()+(j.Log!=""?"  |  "+j.Log:""):j.Log!=""?j.Log:j.State=="Delayed"?"Until "+j.Ready.ToLocalTime():j.Reason!=""?j.Reason:j.Manual?"Manual":"Scheduled");
        }
     }
     if(table.RowCount>0)table.CurrentCell=table.Rows[active].Cells[0];
@@ -278,7 +279,7 @@ sealed class Dashboard:Form {
     string[] actions=screen switch{
       0=>["run","edit","messages","clone","versions","details","delete","more"],
       1=>["pause","resume","ask","cancel","details","logs"],
-      2=>["again","details","retry","csv","logs","reports"],
+      2=>["again","details","deliver","csv","more"],
       _=>["logs","reports"]
     };
     var p=Selected;var j=SelectedJob;
@@ -291,9 +292,10 @@ sealed class Dashboard:Form {
     float x=13;
     foreach(Control c in commands.Controls)c.Visible=false;
     foreach(var id in actions){
-       var b=buttons[id];int width=id switch{"messages"=>116,"delete"=>91,"more"=>94,"clone"=>85,"versions"=>105,"run"=>105,"edit"=>78,"details"=>123,"sheet"=>108,"amazon"=>137,"reports"=>96,_=>141};
+       var b=buttons[id];int width=id switch{"deliver"=>132,"messages"=>116,"delete"=>91,"more"=>94,"clone"=>85,"versions"=>105,"run"=>105,"edit"=>78,"details"=>123,"sheet"=>108,"amazon"=>137,"reports"=>96,_=>141};
        Put(b,x,13,width,39);x+=width+8;b.Visible=true;
        b.Enabled=Allowed(id)&&(id switch{
+         "deliver"=>owner&&ready&&engine.Trusted(p)&&j?.State=="Done"&&j.Results.Count>0,
          "delete"=>p!=null&&ready&&!p.Running,"messages"=>p!=null&&ready&&!p.Deleted,"more"=>ready,
          "reports"=>true,"logs"=>p!=null,"details" or "csv"=>Latest()!=null,"sheet"=>p?.C.Sheet.Length>0,
          "run"=>owner&&ready&&engine.Trusted(p)&&p.Items.Length>0&&p.CanQueue(),
@@ -352,6 +354,11 @@ sealed class Dashboard:Form {
     }finally{editing=false;}
     _=Tick(true);
  }
+ void Deliver(){
+    var p=Selected;var j=SelectedJob;
+    if(!Allowed("deliver")||p==null||j==null||engine.Busy||editing||!engine.Owner(p))return;
+    p.PrepareDelivery(j);db.Save(p);Render();Notice("Sending saved results. ASINs will not be scanned again.");_=Tick(true);
+ }
  void More(){
     var menu=moreMenu;
     if(menu.Visible){menu.Close();return;}
@@ -362,6 +369,10 @@ sealed class Dashboard:Form {
     }
     Item("Amazon setup","amazon",()=>_=Amazon(),Selected?.Items.Length>0);
     Item("Open sheet","sheet",()=>Data.Open(Selected.C.Link()),Selected?.C.Sheet.Length>0);
+    if(screen==2){
+       Item("Retry CHECK","retry",Retry,Selected!=null&&engine.Owner(Selected)&&engine.Trusted(Selected)&&!engine.Busy&&Latest()?.Results.Any(r=>r.Val("Buy Box")=="CHECK")==true);
+       Item("Project log","logs",Log,Selected!=null);
+    }
     Item("Reports folder","reports",()=>{var path=Path.Combine(Home,"Reports");Directory.CreateDirectory(path);Data.Open(path);});
     menu.Show(buttons["more"],new Point(0,buttons["more"].Height));
  }

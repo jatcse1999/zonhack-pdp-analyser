@@ -11,7 +11,7 @@ sealed class Session {
  public string Source=>Remote?endpoint.Host:"Local accounts";
  static readonly Dictionary<string,Authority> localStores=new(StringComparer.OrdinalIgnoreCase);
  public bool Setup=>!Remote&&local.Empty;
- public bool Allowed(string id)=>Actor!=null&&(Admin||id is "account" or "sync" or "run" or "again" or "retry" or "details" or "csv" or "reports" or "logs" or "sheet" or "theme" or "all" or "tab0" or "tab1" or "tab2" or "tab3" or "pause" or "resume" or "cancel" or "ask" or "messages" or "more");
+ public bool Allowed(string id)=>Actor!=null&&(Admin||id is "account" or "sync" or "run" or "again" or "retry" or "details" or "csv" or "reports" or "logs" or "sheet" or "theme" or "all" or "tab0" or "tab1" or "tab2" or "tab3" or "pause" or "resume" or "cancel" or "ask" or "messages" or "more" or "deliver");
  string ticket="";
  readonly Authority local;
  readonly Uri endpoint;

@@ -6,7 +6,7 @@
 <ImplicitUsings>enable</ImplicitUsings><Nullable>disable</Nullable>
 <PublishSingleFile>true</PublishSingleFile><SelfContained>false</SelfContained>
 <RuntimeIdentifier>win-x64</RuntimeIdentifier><UpdateRepository Condition="'$(UpdateRepository)' == ''">jatcse1999/zonhack-pdp-analyser</UpdateRepository><IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-<DebugType>none</DebugType><NuGetAudit>false</NuGetAudit><Version>4.7.2</Version><ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode><Product>ZonHack PDP Analyser</Product>
+<DebugType>none</DebugType><NuGetAudit>false</NuGetAudit><Version>4.8.0</Version><ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode><Product>ZonHack PDP Analyser</Product>
 </PropertyGroup>
 <ItemGroup>
 <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.0" />
