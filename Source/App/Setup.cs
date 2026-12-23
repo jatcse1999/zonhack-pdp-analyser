@@ -12,6 +12,7 @@ sealed class EditProject:Form{
     FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;StartPosition=FormStartPosition.CenterParent;
     Value=source.Copy();Value.Revision=source.Revision;Value.C=db.Pc.Credentials(source);
     var p=Value;
+    if(isNew){p.C.Notify=true;p.C.SaveRuns=true;p.ChangesOnly=false;}
     var l=Section(this,isNew?"New project":"Project settings","brief",16,16,440,566);
     Schedule=new ScheduleEditor(this,p);var r=Schedule.Root;
     var logo=Act(l,p.Logo==""?"Add logo":"Logo set","image",302,12,119,34,()=>{});
@@ -52,7 +53,7 @@ sealed class EditProject:Form{
     var detail=L(strip,"",10,1,381,38,9.2f,false,Slate);
     void Info()=>detail.Text="Sheets  "+(p.C.Sheet==""?"Off":"Linked")+"     /     ClickUp  "+(p.C.TaskId==""?"No task":"Task set")+"     /     Reports  "+(p.C.Notify?"On":"Off");
     Info();
-    Act(l,"Connections","settings",282,411,140,38,()=>{using var setup=new Connections(p.C);if(setup.ShowDialog(this)==DialogResult.OK){p.C=setup.Value;Info();}},"soft");
+    Act(l,"Connections","settings",282,411,140,38,()=>{using var setup=new Connections(p.C,p.Name);if(setup.ShowDialog(this)==DialogResult.OK){p.C=setup.Value;Info();}},"soft");
     var changes=Switch(l,"Only changes or CHECK results",p.ChangesOnly,18,459,267,36);
     Act(l,"Alert rules","settings",292,460,130,34,()=>{
        using var f=new Form();Base(f,"Change alerts   /   "+p.Name,440,436);f.StartPosition=FormStartPosition.CenterParent;

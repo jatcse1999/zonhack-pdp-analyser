@@ -47,6 +47,8 @@ sealed class Job {
 sealed class Project {
  public string Id{get;set;}=Guid.NewGuid().ToString("N");
  public string Name{get;set;}="New project";
+ public int DeliveryDefaultsVersion{get;set;}=1;
+ [JsonIgnore]public bool NeedsDeliveryDefaults;
  public bool Deleted{get;set;}
  public DateTime DeletedAt{get;set;}
  public void MarkDeleted(DateTime when){
@@ -95,7 +97,7 @@ sealed class Project {
  public void Own(string device){Owner=device;Machine=Environment.MachineName;Beat=DateTime.UtcNow;}
  public Project Copy()=>JsonSerializer.Deserialize<Project>(JsonSerializer.Serialize(this));
  public Project CloneProject(string device){
-    var p=Copy();p.Id=Guid.NewGuid().ToString("N");p.Name=Sh(Name,50)+" copy";p.C.Sheet="";p.C.Notify=false;p.C.TaskId="";p.C.Members="";
+    var p=Copy();p.Id=Guid.NewGuid().ToString("N");p.Name=Sh(Name,50)+" copy";p.C.Sheet="";p.C.Notify=true;p.C.SaveRuns=true;p.ChangesOnly=false;p.C.TaskId="";p.C.Members="";
     p.Enabled=false;p.Jobs.Clear();p.Prior.Clear();p.Events.Clear();p.Own(device);return p;
  }
  public IEnumerable<DateTime> Slots(DateTime start,DateTime end){
@@ -200,11 +202,13 @@ sealed class Device {
 }
 sealed class Vault:IDisposable {
  readonly SqliteConnection db;
+ readonly string workspaceFolder;
  public Device Pc;
  public List<Project> Projects=new();
  public List<Project> DeletedProjects=new();
  public IEnumerable<Project> AllProjects=>Projects.Concat(DeletedProjects);
  public Vault(string folder){
+    workspaceFolder=Path.GetFullPath(folder);
     Directory.CreateDirectory(folder);
     db=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=Path.Combine(folder,"workspace.db"),Pooling=false}.ToString());db.Open();
     Execute("PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY,rev TEXT,dirty INTEGER,body BLOB); CREATE TABLE IF NOT EXISTS versions(id TEXT, stamp TEXT,body BLOB,PRIMARY KEY(id,stamp)); CREATE TABLE IF NOT EXISTS device(id INTEGER PRIMARY KEY,body TEXT);");
@@ -214,6 +218,8 @@ sealed class Vault:IDisposable {
     using(var r=c.ExecuteReader())while(r.Read()){
        var p=Decode((byte[])r[2]);p.Revision=r.GetString(0);p.Dirty=r.GetInt32(1)!=0;(p.Deleted?DeletedProjects:Projects).Add(p);
     }
+    var upgrade=Projects.Where(p=>p.NeedsDeliveryDefaults).ToArray();
+    if(upgrade.Length>0){Backup();foreach(var p in upgrade)Save(p);}
  }
  public static byte[] Encode(Project p){
     using var ms=new MemoryStream();
@@ -222,7 +228,10 @@ sealed class Vault:IDisposable {
  }
  public static Project Decode(byte[] bytes){
     using var zip=new GZipStream(new MemoryStream(bytes),CompressionMode.Decompress);
-    var p=JsonSerializer.Deserialize<Project>(zip);
+    using var doc=JsonDocument.Parse(zip);
+    var p=doc.RootElement.Deserialize<Project>();
+    p.NeedsDeliveryDefaults=!doc.RootElement.TryGetProperty("DeliveryDefaultsVersion",out var version)||version.GetInt32()<1;
+    if(p.NeedsDeliveryDefaults)p.DeliveryDefaultsVersion=0;
     if(!Guid.TryParseExact(p.Id,"N",out _)||p.Items.Any(id=>!Regex.IsMatch(id,"^[A-Z0-9]{10}$"))||p.Jobs.Any(j=>!Guid.TryParseExact(j.Id,"N",out _)||j.Items.Any(a=>!Regex.IsMatch(a,"^[A-Z0-9]{10}$"))))throw new Exception("Invalid project snapshot.");
     return p;
  }
@@ -234,6 +243,13 @@ sealed class Vault:IDisposable {
  public void SavePc()=>Execute("INSERT OR REPLACE INTO device VALUES(1,$p0)",JsonSerializer.Serialize(Pc));
  public void Save(Project p,bool dirty=true){
     if(!p.Deleted&&DeletedProjects.Any(x=>x.Id==p.Id))throw new Exception("This project was deleted. Create a new project to use it again.");
+    if(p.NeedsDeliveryDefaults&&!p.Deleted){
+       Version(p,"before automatic delivery defaults");
+       var access=Pc.For(p);bool trusted=access.Trusted==Access.Route(p);
+       p.C.Notify=true;p.C.SaveRuns=true;p.ChangesOnly=false;p.DeliveryDefaultsVersion=1;p.NeedsDeliveryDefaults=false;
+       if(trusted){access.Trusted=Access.Route(p);SavePc();}
+       p.Log("Automatic completion reports and per-run history enabled");dirty=true;
+    }
     p.Dirty=dirty;var data=Encode(p);
     Execute("INSERT OR REPLACE INTO projects VALUES ($p0,$p1,$p2,$p3)",p.Id,p.Revision,dirty?1:0,data);
     var group=p.Deleted?DeletedProjects:Projects;
@@ -257,7 +273,7 @@ sealed class Vault:IDisposable {
     return Decode((byte[])c.ExecuteScalar());
  }
  public void Backup(){
-    string folder=Path.Combine(Home,"Backups");Directory.CreateDirectory(folder);
+    string folder=Path.Combine(workspaceFolder,"Backups");Directory.CreateDirectory(folder);
     string file=Path.Combine(folder,"before-update-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".db");
     using var copy=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=file,Pooling=false}.ToString());copy.Open();db.BackupDatabase(copy);
  }

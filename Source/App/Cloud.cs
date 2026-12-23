@@ -93,9 +93,19 @@ static class Api {
     return parts.ToArray();
  }
  public static async Task Send(Config c,List<JsonObject> rows,string link,string changes="",Project project=null,Job job=null,string deliveryNote=""){
-    c.CheckNotify();
-    string key=c.Secret(),msg=MessageText.Completion(c,rows,link,changes,project,job),chat="https://api.clickup.com/api/v3/workspaces/"+c.Workspace+"/chat/channels/";
+    string msg=MessageText.Completion(c,rows,link,changes,project,job);
     if(deliveryNote!="")msg+="\n\n"+deliveryNote;
+    await SendText(c,msg);
+ }
+ public static async Task SendTest(Config c,string projectName){
+    await TestClick(c);
+    string name=projectName==""?"Project connection":Regex.Replace(projectName,@"[\r\n]+"," ");
+    string message="ZonHack | TEST MESSAGE\nProject: "+name+"\nAmazon "+c.Market+"\nTime: "+DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm zzz")+"\n\nClickUp delivery test. No ASIN scan or Google Sheet update was performed.";
+    await SendText(c,message);
+ }
+ static async Task SendText(Config c,string msg){
+    c.CheckNotify();
+    string key=c.Secret(),chat="https://api.clickup.com/api/v3/workspaces/"+c.Workspace+"/chat/channels/";
     var parts=Parts(msg);
     var errors=new List<string>();
     if(c.TaskKey()!="")try{foreach(var part in parts)await Request("https://api.clickup.com/api/v2/task/"+c.TaskKey()+"/comment",key,new{comment_text=part,notify_all=false},true);}catch(Exception ex){errors.Add("Task: "+Err(ex));}

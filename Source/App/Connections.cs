@@ -36,12 +36,13 @@ class Connections:Form {
  public Config Value;
  readonly TextBox sheet,key,task,users,ws,secret;
  readonly CheckBox notify,runs;readonly Label state,email;
- readonly Button test,save;bool checking;
- public Connections(Config c){
+ readonly Button test,save,testSend;bool checking;
+ public Connections(Config c,string projectName=""){
+    if(projectName=="")projectName=c.Brand;
 
     Theme.Base(this,"ZonHack   /   Project connections",764,664);
     FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;MinimizeBox=false;StartPosition=FormStartPosition.CenterParent;
-    Value=c.Clone();
+    Value=c.Clone();if(projectName!="")Value.Brand=projectName;
     var g=Section(this,"Google Sheets","sheet",16,14,732,286);
     runs=StatusSwitch(g,"Run history",c.SaveRuns,456,13,257);
     (sheet,key,email)=Google(g,"Report spreadsheet  ·  Optional for local CSV",c.Sheet,c.Key);
@@ -63,15 +64,16 @@ class Connections:Form {
     });
     state=Theme.L(this,"",19,567,726,36,9,false,Theme.Slate);LongHint(state);
     test=Theme.B(this,"Test connections",16,606,178,42,async(_,_)=>await Test());
+    testSend=Theme.B(this,"Send test message",205,606,213,42,async(_,_)=>await SendTestMessage(projectName));
     CancelButton=Theme.B(this,"Cancel",473,606,106,42,(_,_)=>Close());
     save=Theme.B(this,"Save settings",589,606,159,42,async(_,_)=>{
-       if(checking)return;checking=true;test.Enabled=save.Enabled=false;
+       if(checking)return;checking=true;test.Enabled=save.Enabled=testSend.Enabled=false;
        try{
           Read();
           if(Value.UserIds().Length>0&&Value.Workspace==""){state.Text="Detecting ClickUp workspace…";await Api.TestClick(Value);ws.Text=Value.Workspace;}
           if(Value.Notify)Value.CheckNotify();
           checking=false;DialogResult=DialogResult.OK;
-       }catch(Exception ex){Error(ex);}finally{checking=false;test.Enabled=save.Enabled=true;}
+       }catch(Exception ex){Error(ex);}finally{checking=false;test.Enabled=save.Enabled=testSend.Enabled=true;}
     },true);
     FormClosing+=(_,a)=>a.Cancel=checking;
  }
@@ -86,16 +88,26 @@ class Connections:Form {
     try{email.Text=Api.Key(Value).Val("client_email");}catch{email.Text="Choose a service account JSON file to sync.";}
  }
  void Error(Exception ex){state.ForeColor=Theme.Rust;state.Text=Err(ex);}
- void Read(){
+ void Read(bool validateSheet=true){
     Value.SaveRuns=runs.Checked;Value.Sheet=sheet.Text.Trim();Value.Key=key.Text.Trim();Value.TaskId=task.Text.Trim();Value.Notify=notify.Checked;
     Value.Workspace=ws.Text.Trim();Value.Members=users.Text.Trim();
     if(secret.Text.Trim()!="")Value.Protect(secret.Text.Trim());
-    if(Value.Sheet!=""){Value.SheetId();Api.Key(Value);}
+    if(validateSheet&&Value.Sheet!=""){Value.SheetId();Api.Key(Value);}
     if(Value.Notify)Value.CheckNotify(true);
     if(Value.TaskId!="")Value.TaskKey();
  }
+ async Task SendTestMessage(string projectName){
+    if(checking)return;checking=true;test.Enabled=save.Enabled=testSend.Enabled=false;
+    try{
+       Read(false);state.Text="Sending a ClickUp test message…";state.ForeColor=Theme.Slate;
+       var cfg=Value.Clone();await Api.SendTest(cfg,projectName);
+       Value.Workspace=ws.Text=cfg.Workspace;
+       state.Text="Test message sent. Save settings, then Save project."+(notify.Checked?"":" Completion reports are OFF.");
+       state.ForeColor=Theme.Teal;
+    }catch(Exception ex){Error(ex);}finally{checking=false;test.Enabled=save.Enabled=testSend.Enabled=true;}
+ }
  async Task Detect(){
-    if(checking)return;checking=true;test.Enabled=save.Enabled=false;
+    if(checking)return;checking=true;test.Enabled=save.Enabled=testSend.Enabled=false;
     try{
        Read();state.Text="Detecting ClickUp workspace…";
        var cfg=Value.Clone();
@@ -108,15 +120,15 @@ class Connections:Form {
           cfg.Workspace=match["id"].ToString();
        }else await Api.TestClick(cfg);
        ws.Text=Value.Workspace=cfg.Workspace;state.Text="Workspace detected. No message was sent.";state.ForeColor=Theme.Teal;
-    }catch(Exception ex){Error(ex);}finally{checking=false;test.Enabled=save.Enabled=true;}
+    }catch(Exception ex){Error(ex);}finally{checking=false;test.Enabled=save.Enabled=testSend.Enabled=true;}
  }
  async Task Test(){
     try{
-        checking=true;test.Enabled=save.Enabled=false;Read();state.ForeColor=Theme.Slate;state.Text="Checking read access…";
+        checking=true;test.Enabled=save.Enabled=testSend.Enabled=false;Read();state.ForeColor=Theme.Slate;state.Text="Checking read access…";
         var cfg=Value.Clone();var items=new List<string>();
         if(cfg.Sheet!="")items.Add("Google Sheets: "+await new Sheets(cfg).Init(false));
         if(cfg.Notify||cfg.TaskId!=""||cfg.UserIds().Length>0){await Api.TestClick(cfg);ws.Text=Value.Workspace=cfg.Workspace;items.Add("ClickUp access confirmed");}
         state.Text=items.Count>0?string.Join("  •  ",items):"Local mode. Paste a sheet URL or enable ClickUp to test a connection.";state.ForeColor=Theme.Teal;
-    }catch(Exception ex){Error(ex);}finally{checking=false;test.Enabled=save.Enabled=true;}
+    }catch(Exception ex){Error(ex);}finally{checking=false;test.Enabled=save.Enabled=testSend.Enabled=true;}
  }
 }
