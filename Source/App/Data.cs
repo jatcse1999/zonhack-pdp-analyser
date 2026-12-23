@@ -62,9 +62,9 @@ public class Config {
     if(!m.Success) throw new Exception("Use a ClickUp task ID or app.clickup.com/t/ link.");
     return m.Groups[1].Value;
  }
- public void CheckNotify(){
+ public void CheckNotify(bool autoWorkspace=false){
     if(TaskKey()=="" && UserIds().Length==0)throw new Exception("Choose a ClickUp task or direct message recipients.");
-    if(UserIds().Length>0 && (!Regex.IsMatch(Workspace,@"^\d+$")||UserIds().Any(x=>!Regex.IsMatch(x,@"^\d+$"))))throw new Exception("Enter numeric ClickUp workspace and member IDs.");
+    if(UserIds().Length>0 && (!(autoWorkspace&&Workspace=="")&&!Regex.IsMatch(Workspace,@"^\d+$")||UserIds().Any(x=>!Regex.IsMatch(x,@"^\d+$"))))throw new Exception("Enter numeric ClickUp workspace and member IDs.");
     if(Secret()=="")throw new Exception("Enter the ClickUp API token.");
  }
  public void Save()=>Atomic(Path.Combine(Home,"config.json"),JsonSerializer.Serialize(this));

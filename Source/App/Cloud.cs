@@ -37,12 +37,25 @@ static class Api {
     return resp["access_token"].ToString();
  }
  public static async Task TestClick(Config c){
-    c.CheckNotify();string t=c.Secret();
-    if(c.TaskKey()!="")await Request("https://api.clickup.com/api/v2/task/"+c.TaskKey(),t,null,true);
+    c.CheckNotify(true);string token=c.Secret();
+    JsonNode task=null;
+    if(c.TaskKey()!="")task=await Request("https://api.clickup.com/api/v2/task/"+c.TaskKey(),token,null,true);
     if(c.UserIds().Length==0)return;
-    var data=await Request("https://api.clickup.com/api/v2/team",t,null,true);
-    var team=data["teams"].AsArray().FirstOrDefault(x=>x["id"].ToString()==c.Workspace);
-    if(team==null||c.UserIds().Except(team["members"].AsArray().Select(m=>m["user"]["id"].ToString())).Any())throw new Exception("Check ClickUp workspace and member IDs.");
+    var teams=(await Request("https://api.clickup.com/api/v2/team",token,null,true))["teams"]?.AsArray()??new JsonArray();
+    bool Members(JsonNode team)=>!c.UserIds().Except((team["members"]?.AsArray()??new JsonArray()).Select(m=>m["user"]?["id"]?.ToString()??"")).Any();
+    var matches=teams.Where(Members).ToArray();
+    if(c.Workspace==""){
+       string taskWorkspace=task?["team_id"]?.ToString();
+       var selected=taskWorkspace!=null?matches.FirstOrDefault(t=>t["id"]?.ToString()==taskWorkspace):matches.Length==1?matches[0]:null;
+       if(selected==null){
+          if(matches.Length==0)throw new Exception("The selected Member IDs do not belong to a workspace accessible with this token. Clear Member IDs for task comments only.");
+          throw new Exception("More than one workspace matches. Enter the Workspace ID or provide a task in the intended workspace.");
+       }
+       c.Workspace=selected["id"].ToString();
+    }
+    var workspace=teams.FirstOrDefault(t=>t["id"]?.ToString()==c.Workspace);
+    if(workspace==null||!Members(workspace))throw new Exception("Workspace and Member IDs do not match this token. Clear Member IDs if you only want task comments.");
+    c.CheckNotify();
  }
  public static string Summary(Config c,List<JsonObject> rows,string link){
     string Clean(string text)=>Regex.Replace(text??"",@"[\r\n]+"," ").Trim();
