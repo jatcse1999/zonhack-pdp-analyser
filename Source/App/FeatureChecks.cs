@@ -26,7 +26,7 @@ static class FeatureChecks {
        p.C.ReportTemplate="{seller} {unknown}";p.C.Seller="{project}";
        Check(MessageText.Completion(p.C,j.Results,"","",p,j)=="{project} {unknown}","Template data inserted once and unknown braces retained");
        p.C.ReportTemplate="";p.C.Seller="Demo brand";
-       Check(MessageText.Completion(p.C,j.Results,"")==Api.Summary(p.C,j.Results,"")+"\n\nNo changes detected.","Empty template keeps the standard report");
+       Check(MessageText.Completion(p.C,j.Results,"")==Api.Summary(p.C,j.Results,"")+"\n\nCHANGES\nNo changes detected.","Empty template keeps the standard report");
        p.Approvers="234";p.C.ApprovalTemplate="Hello team,\nStart {project} now?\nRemaining: {remaining}\nReason: {reason}";
        j.Wait("Internet unavailable");sent.Clear();
        await Approvals.Handle(p,j,db.Pc.Credentials(p));

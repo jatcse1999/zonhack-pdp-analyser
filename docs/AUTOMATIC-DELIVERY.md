@@ -42,3 +42,12 @@ Default notifications contain the project, summary counts, report link and only
 the ASIN/SKU entries with actual field changes. Unchanged runs say No changes
 detected. All collected ASIN rows still go to Google Sheets and local reports.
 Custom message templates remain editable and are preserved.
+
+## Grouped report layout (4.9.2)
+
+Default ClickUp reports have a project heading, a separate run summary and a
+numbered block for each changed ASIN/SKU. Each changed field is a bullet with
+its previous and current values. Multiple changes to one ASIN stay together.
+The full Google Sheet link appears at the bottom. No table or horizontal
+scrolling is needed. All collected rows still save to Sheets and local reports.
+Custom templates remain unchanged; disable Use custom message to use the default.

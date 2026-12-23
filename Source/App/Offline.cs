@@ -22,8 +22,8 @@ static class Offline {
             if(token!="fake-test-value")throw new Exception("Token handling");
             if(url.EndsWith("direct_message"))return N(new{data=new{id="sample"}});
             var data=N(body);
-            if(url.EndsWith("/comment")&&data["comment_text"].ToString().Contains("5 Needs Check"))comments++;
-            if(url.EndsWith("/messages")&&data["content"].ToString().Contains("5 Needs Check"))messages++;
+            if(url.EndsWith("/comment")&&data["comment_text"].ToString().Contains("Needs Check: 5"))comments++;
+            if(url.EndsWith("/messages")&&data["content"].ToString().Contains("Needs Check: 5"))messages++;
             return new JsonObject();
         }
         if(url.EndsWith(":batchUpdate")){

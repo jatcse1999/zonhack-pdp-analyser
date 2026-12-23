@@ -19,8 +19,39 @@ static class MessageText {
     return Regex.Replace(template.Replace("\r\n","\n"),@"\{([a-z_]+)\}",m=>fields.GetValueOrDefault(m.Groups[1].Value,m.Value)).Trim();
  }
  public static string Completion(Config c,List<JsonObject> rows,string link,string changes="",Project p=null,Job j=null){
-    if(string.IsNullOrWhiteSpace(c.ReportTemplate))return (Api.Summary(c,rows,link)+(string.IsNullOrWhiteSpace(changes)?"\n\nNo changes detected.":"\n\nChanges:\n"+changes.Trim())).Trim();
+    if(string.IsNullOrWhiteSpace(c.ReportTemplate)){
+       string text=Api.Summary(c,rows,"")+"\n\n"+ChangeBlocks(changes);
+       if(!string.IsNullOrWhiteSpace(link))text+="\n\nFULL REPORT • Google Sheet\n"+link;
+       return text.Trim();
+    }
     return Expand(c.ReportTemplate,c,rows,link,changes,p,j);
+ }
+ static string ChangeBlocks(string changes){
+    if(string.IsNullOrWhiteSpace(changes))return "CHANGES\nNo changes detected.";
+    var groups=new Dictionary<string,List<string>>();
+    var labels=new Dictionary<string,(string asin,string sku)>();
+    var other=new List<string>();
+    foreach(string line in changes.Replace("\r\n","\n").Split('\n',StringSplitOptions.RemoveEmptyEntries)){
+       var match=Regex.Match(line.Trim(),@"^(?<asin>[A-Z0-9]{10})(?: \(SKU: (?<sku>.*)\))? – (?<detail>.+)$");
+       if(!match.Success){other.Add(line.Trim());continue;}
+       string asin=match.Groups["asin"].Value,sku=match.Groups["sku"].Value;
+       string key=asin+"\n"+sku;
+       if(!groups.ContainsKey(key)){groups[key]=new();labels[key]=(asin,sku);}
+       string detail=match.Groups["detail"].Value;
+       // Remove the boilerplate label only, preserving complete old/new values.
+       int separator=detail.IndexOf(" Updated: ",StringComparison.Ordinal);
+       if(separator>=0)detail=detail[..separator]+": "+detail[(separator+10)..];
+       groups[key].Add("• "+detail);
+    }
+    int count=labels.Values.Select(x=>x.asin).Distinct().Count();
+    var blocks=new List<string>{"CHANGES"+(count==0?"":" • "+count+" ASIN"+(count==1?"":"s"))+"\nPrevious → Current"};
+    int number=0;
+    foreach(var (key,details) in groups){
+       var label=labels[key];
+       blocks.Add((++number)+") ASIN: "+label.asin+"\nSKU: "+(label.sku==""?"—":label.sku)+"\n"+string.Join("\n",details));
+    }
+    if(other.Count>0)blocks.Add(string.Join("\n",other));
+    return string.Join("\n\n",blocks);
  }
  public static string Approval(Project p,Job j,Config c){
     string template=string.IsNullOrWhiteSpace(c.ApprovalTemplate)?DefaultApproval:c.ApprovalTemplate;

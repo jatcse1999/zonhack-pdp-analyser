@@ -62,14 +62,17 @@ static class Api {
     int Count(string state)=>rows.Count(x=>x.Val("Buy Box")==state);
     string date=rows.FirstOrDefault()?.Display("Date");
     if(string.IsNullOrEmpty(date))date=DateTime.UtcNow.AddHours(6).ToString("yyyy-MM-dd");
+    string name=Clean(c.Brand==""?c.Seller==""?"Project":c.Seller:c.Brand);
     var lines=new List<string>{
-       "ZonHack | Amazon "+c.Market+" | "+date,
-       $"Summary: {rows.Count} Checked | {Count("Winning")} Winning | {Count("Not Winning")} Not Winning | {Count("CHECK")} Needs Check"
+       "📊 "+name+" | PDP Report",
+       "ZonHack • Amazon "+c.Market+" • "+date,
+       "",
+       "RUN SUMMARY",
+       $"Checked: {rows.Count} | Winning: {Count("Winning")} | Not Winning: {Count("Not Winning")}",
+       $"Needs Check: {Count("CHECK")} | No Buy Box: {Count("No Buy Box")}"
     };
-    if(Count("No Buy Box")>0)lines[1]+=" | "+Count("No Buy Box")+" No Buy Box";
-    if(Count("Offer found")>0)lines[1]+=" | "+Count("Offer found")+" Offer Found";
-    lines.Insert(1,"Project: "+Clean(c.Brand==""?c.Seller==""?"Project":c.Seller:c.Brand));
-    if(link!=""){lines.Add("");lines.Add("Report: "+link);}
+    if(Count("Offer found")>0)lines[^1]+=" | Offer Found: "+Count("Offer found");
+    if(link!=""){lines.Add("");lines.Add("FULL REPORT • Google Sheet");lines.Add(link);}
     return string.Join("\n",lines);
  }
  public static string[] Parts(string message,int limit=6000){
