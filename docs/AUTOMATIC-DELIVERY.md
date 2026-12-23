@@ -35,3 +35,10 @@ explicit resend. You do not need it after every new run.
 The diagnostic suite verifies the test action with mock endpoints. It also
 runs two sample ASIN jobs and verifies automatic Sheet and ClickUp delivery
 without using Send report, including a second run with no data changes.
+
+## Compact ClickUp reports (4.9.1)
+
+Default notifications contain the project, summary counts, report link and only
+the ASIN/SKU entries with actual field changes. Unchanged runs say No changes
+detected. All collected ASIN rows still go to Google Sheets and local reports.
+Custom message templates remain editable and are preserved.

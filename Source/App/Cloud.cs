@@ -68,12 +68,7 @@ static class Api {
     };
     if(Count("No Buy Box")>0)lines[1]+=" | "+Count("No Buy Box")+" No Buy Box";
     if(Count("Offer found")>0)lines[1]+=" | "+Count("Offer found")+" Offer Found";
-    lines.Add("");lines.Add(Clean(c.Brand==""?c.Seller==""?"Project":c.Seller:c.Brand)+":");
-    foreach(var row in rows){
-       string asin=row.Val("ASIN"),sku=row.Val("SKU");
-       if(sku=="")sku=c.Skus.GetValueOrDefault(asin,"");
-       lines.Add(Clean(asin)+" | SKU: "+(sku==""?"—":Clean(sku))+" – "+Clean(row.Val("Buy Box"))+" | "+(row.Val("Sold by")==""?"—":Clean(row.Val("Sold by")))+" | "+(row.Display("PDP Price")==""?"—":Clean(row.Display("PDP Price"))));
-    }
+    lines.Insert(1,"Project: "+Clean(c.Brand==""?c.Seller==""?"Project":c.Seller:c.Brand));
     if(link!=""){lines.Add("");lines.Add("Report: "+link);}
     return string.Join("\n",lines);
  }

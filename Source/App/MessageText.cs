@@ -19,7 +19,7 @@ static class MessageText {
     return Regex.Replace(template.Replace("\r\n","\n"),@"\{([a-z_]+)\}",m=>fields.GetValueOrDefault(m.Groups[1].Value,m.Value)).Trim();
  }
  public static string Completion(Config c,List<JsonObject> rows,string link,string changes="",Project p=null,Job j=null){
-    if(string.IsNullOrWhiteSpace(c.ReportTemplate))return (Api.Summary(c,rows,link)+(string.IsNullOrWhiteSpace(changes)?"":"\n\nChanges:\n"+changes.Trim())).Trim();
+    if(string.IsNullOrWhiteSpace(c.ReportTemplate))return (Api.Summary(c,rows,link)+(string.IsNullOrWhiteSpace(changes)?"\n\nNo changes detected.":"\n\nChanges:\n"+changes.Trim())).Trim();
     return Expand(c.ReportTemplate,c,rows,link,changes,p,j);
  }
  public static string Approval(Project p,Job j,Config c){
