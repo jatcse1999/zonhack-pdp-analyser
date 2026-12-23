@@ -123,6 +123,7 @@ static class Checks {
     await StartupChecks.Run();
     await ReportChecks.Run();
     await ClickUpChecks.Run();
+    await MenuChecks.Run();
     Log("ZonHack tests completed");
  }
  static async Task ArchiveTest(){

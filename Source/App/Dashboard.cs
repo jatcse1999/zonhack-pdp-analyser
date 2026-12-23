@@ -9,6 +9,7 @@ sealed class Dashboard:Form {
  bool Allowed(string id)=>auth==null?Program.Test:auth.Allowed(id);
  readonly Engine engine;
  readonly NotifyIcon tray=new();
+ readonly ContextMenuStrip moreMenu=new();
  readonly System.Windows.Forms.Timer timer=new(){Interval=15000};
  readonly Dictionary<string,Button> buttons=new();
  readonly Dictionary<string,Image> icons=new();
@@ -197,7 +198,7 @@ sealed class Dashboard:Form {
        if(!quitting&&db.Pc.Background){e.Cancel=true;Hide();tray.ShowBalloonTip(2500,"ZonHack","Scheduler stays active. Use Exit in the tray to quit.",ToolTipIcon.Info);return;}
        if(engine.Busy||editing){e.Cancel=true;engine.Pause=true;quitting=true;Notice("Closing after the current operation.");}
     };
-    FormClosed+=(_,_)=>{if(!Program.Test)ClientLog.Mark("Dashboard closed");Program.UpdateFeed.Changed-=NotifyUpdate;timer.Dispose();tray.Visible=false;tray.Dispose();tips.Dispose();foreach(var i in icons.Values)i.Dispose();};
+    FormClosed+=(_,_)=>{if(!Program.Test)ClientLog.Mark("Dashboard closed");Program.UpdateFeed.Changed-=NotifyUpdate;moreMenu.Close();moreMenu.Dispose();timer.Dispose();tray.Visible=false;tray.Dispose();tips.Dispose();foreach(var i in icons.Values)i.Dispose();};
  }
  float ScaleFactor=>DeviceDpi/96f;
  int Px(float a)=>(int)Math.Round(a*ScaleFactor);
@@ -352,7 +353,9 @@ sealed class Dashboard:Form {
     _=Tick(true);
  }
  void More(){
-    var menu=new ContextMenuStrip();
+    var menu=moreMenu;
+    if(menu.Visible){menu.Close();return;}
+    menu.Items.Clear();
     void Item(string title,string permission,Action click,bool enabled=true){
        var item=menu.Items.Add(title);item.Enabled=enabled&&Allowed(permission);
        item.Click+=async(_,_)=>{try{if(!Allowed(permission))return;if(auth!=null)await auth.Call(new("me"));click();}catch(Exception e){Notice(Err(e));}};
@@ -360,7 +363,7 @@ sealed class Dashboard:Form {
     Item("Amazon setup","amazon",()=>_=Amazon(),Selected?.Items.Length>0);
     Item("Open sheet","sheet",()=>Data.Open(Selected.C.Link()),Selected?.C.Sheet.Length>0);
     Item("Reports folder","reports",()=>{var path=Path.Combine(Home,"Reports");Directory.CreateDirectory(path);Data.Open(path);});
-    menu.Closed+=(_,_)=>menu.Dispose();menu.Show(buttons["more"],new Point(0,buttons["more"].Height));
+    menu.Show(buttons["more"],new Point(0,buttons["more"].Height));
  }
  void PC(){if(!Allowed("pc"))return;editing=true;try{using var f=new PCSetup(db,Selected);if(f.ShowDialog(this)!=DialogResult.OK)return;}finally{editing=false;}Render();_=Tick(true);}
  void Edit(Project p,bool clone=false){
