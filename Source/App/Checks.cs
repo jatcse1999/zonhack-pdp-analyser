@@ -121,6 +121,7 @@ static class Checks {
     Check(Directory.GetFiles(Path.Combine(Home,"Backups"),"before-update-*.db").Length==1,"Workspace backup before update");
     await FeatureChecks.Run();
     await StartupChecks.Run();
+    await ReportChecks.Run();
     Log("ZonHack tests completed");
  }
  static async Task ArchiveTest(){

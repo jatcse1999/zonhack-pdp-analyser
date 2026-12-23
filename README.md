@@ -81,3 +81,5 @@ No live Google credentials or ClickUp token are needed for the isolated diagnost
 Third-party notices are included with the release and in the repository.
 
 See [ASIN and SKU input](docs/SKU.md) for Excel paste, CSV import and report options.
+
+See [default report format and regular Sheet delivery](docs/DEFAULT-REPORT.md).

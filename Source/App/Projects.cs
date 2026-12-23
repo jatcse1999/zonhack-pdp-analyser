@@ -64,7 +64,10 @@ sealed class Project {
  public bool Enabled{get;set;}
  public string Approvers{get;set;}="";
  public bool ChangesOnly{get;set;}
- public string[] Watch{get;set;}=new[]{"Buy Box","PDP Price","PDP Title","_image","A+ Content Status","Availability","Competitor Seller Names","Stars"};
+ public static string[] ChangeFields=>Fields.Where(k=>k is not ("ASIN" or "Date" or "Time (BDT)" or "Check Notes" or "Amazon URL" or "Title Change Status" or "Main Image Change Status")).Concat(new[]{"_image"}).ToArray();
+ public static readonly string[] LegacyWatch=["Buy Box","PDP Price","PDP Title","_image","A+ Content Status","Availability","Competitor Seller Names","Stars"];
+ public string[] Watch{get;set;}=["*"];
+ public bool WatchesAll=>Watch.Contains("*")||Watch.ToHashSet().SetEquals(LegacyWatch);
  public DateTime Cursor{get;set;}=DateTime.UtcNow;
  public string Owner{get;set;}="";
  public string Machine{get;set;}="";
@@ -129,13 +132,19 @@ sealed class Project {
     string asin=d.Val("ASIN");
     if(!Prior.TryGetValue(asin,out var old))Prior[asin]=old=new();
     Compare(d,old.GetValueOrDefault("PDP Title",""),old.GetValueOrDefault("_image",""));
-    foreach(string key in new[]{"Buy Box","PDP Price","PDP Title","_image","A+ Content Status","Availability","Competitor Seller Names","Stars"}){
+    foreach(string key in ChangeFields){
        bool on=key=="_image"?j.Options.Has("Main Image Change Status"):j.Options.Has(key)||key=="PDP Title"&&j.Options.Has("Title Change Status");
        var v=d.Val(key);
        if(!on||v==""||v=="CHECK")continue;
-       if(Watch.Contains(key)&&old.TryGetValue(key,out string prev)&&prev!=v){
-          var detail=key switch{"_image"=>"Main image changed","PDP Title"=>"Title changed",_=>key+"   "+Sh(prev,48)+" → "+Sh(v,48)};
-          j.Alerts+=asin+"   "+detail+"\n";
+       if((WatchesAll||Watch.Contains(key))&&old.TryGetValue(key,out string prev)&&prev!=v){
+          string Clean(string value)=>Regex.Replace(value??"",@"[\r\n]+"," ").Trim();
+          string Format(string value){
+             if(key=="_image")return value;
+             return new JsonObject{[key]=value,["_market"]=j.Options.Market}.Display(key);
+          }
+          var name=key switch{"_image"=>"Main Image","PDP Title"=>"Title",_=>key};
+          string sku=d.Val("SKU");if(sku=="")sku=j.Options.Skus.GetValueOrDefault(asin,"");
+          j.Alerts+=asin+" (SKU: "+(sku==""?"—":Clean(sku))+") – "+name+" Updated: "+Clean(Format(prev))+" → "+Clean(Format(v))+"\n";
        }
        old[key]=v;
     }

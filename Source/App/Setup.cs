@@ -57,10 +57,10 @@ sealed class EditProject:Form{
     Act(l,"Alert rules","settings",292,460,130,34,()=>{
        using var f=new Form();Base(f,"Change alerts   /   "+p.Name,440,436);f.StartPosition=FormStartPosition.CenterParent;
        L(f,"Include changes in the selected fields",17,12,400,32,12,true);
-       string[] fields=["Buy Box","PDP Price","PDP Title","_image","A+ Content Status","Availability","Competitor Seller Names","Stars"];
+       string[] fields=Project.ChangeFields;
        var checks=new CheckedListBox{Bounds=new(18,53,404,236),CheckOnClick=true,Font=F(11)};
        f.Controls.Add(checks);
-       foreach(string k in fields)checks.Items.Add(k=="_image"?"Main image":k,p.Watch.Contains(k));
+       foreach(string k in fields)checks.Items.Add(k=="_image"?"Main image":k,p.WatchesAll||p.Watch.Contains(k));
        L(f,"Also enable the relevant report columns. The first observation establishes a baseline. Missed-run approvals are independent.",17,294,404,77,9,false,Slate);
        B(f,"Save rules",266,378,156,40,(_,_)=>{p.Watch=checks.CheckedIndices.Cast<int>().Select(i=>fields[i]).ToArray();f.Close();},true);
        f.ShowDialog(this);

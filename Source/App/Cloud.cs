@@ -45,25 +45,51 @@ static class Api {
     if(team==null||c.UserIds().Except(team["members"].AsArray().Select(m=>m["user"]["id"].ToString())).Any())throw new Exception("Check ClickUp workspace and member IDs.");
  }
  public static string Summary(Config c,List<JsonObject> rows,string link){
-    string totals=string.Join(" | ",rows.GroupBy(r=>r.Val("Buy Box")).Select(g=>g.Key+" "+g.Count()));
-    var lines=new List<string>{"ZonHack | "+c.Brand+" | Amazon "+c.Market+" | "+rows[0].Display("Date"),rows.Count+" checked | "+totals};
-    if(c.Has("Target seller")&&c.Seller!="")lines.Add("Target: "+Sh(c.Seller));
-    var problems=rows.Where(x=>x.Val("Buy Box") is "CHECK" or "No Buy Box" or "Not Winning").ToList();
-    foreach(var d in problems.Take(20))lines.Add(string.Join("  ",new[]{d.Val("ASIN"),d.Val("Buy Box"),Sh(d.Val("Sold by"),70),d.Display("PDP Price"),Sh(d.Val("Check Notes"),90)}.Where(x=>x!="")));
-    if(problems.Count>20)lines.Add((problems.Count-20)+" other exceptions");
-    if(link!="")lines.Add(link);
+    string Clean(string text)=>Regex.Replace(text??"",@"[\r\n]+"," ").Trim();
+    int Count(string state)=>rows.Count(x=>x.Val("Buy Box")==state);
+    string date=rows.FirstOrDefault()?.Display("Date");
+    if(string.IsNullOrEmpty(date))date=DateTime.UtcNow.AddHours(6).ToString("yyyy-MM-dd");
+    var lines=new List<string>{
+       "ZonHack | Amazon "+c.Market+" | "+date,
+       $"Summary: {rows.Count} Checked | {Count("Winning")} Winning | {Count("Not Winning")} Not Winning | {Count("CHECK")} Needs Check"
+    };
+    if(Count("No Buy Box")>0)lines[1]+=" | "+Count("No Buy Box")+" No Buy Box";
+    if(Count("Offer found")>0)lines[1]+=" | "+Count("Offer found")+" Offer Found";
+    lines.Add("");lines.Add(Clean(c.Brand==""?c.Seller==""?"Project":c.Seller:c.Brand)+":");
+    foreach(var row in rows){
+       string asin=row.Val("ASIN"),sku=row.Val("SKU");
+       if(sku=="")sku=c.Skus.GetValueOrDefault(asin,"");
+       lines.Add(Clean(asin)+" | SKU: "+(sku==""?"—":Clean(sku))+" – "+Clean(row.Val("Buy Box"))+" | "+(row.Val("Sold by")==""?"—":Clean(row.Val("Sold by")))+" | "+(row.Display("PDP Price")==""?"—":Clean(row.Display("PDP Price"))));
+    }
+    if(link!=""){lines.Add("");lines.Add("Report: "+link);}
     return string.Join("\n",lines);
+ }
+ public static string[] Parts(string message,int limit=6000){
+    var parts=new List<string>();var block=new StringBuilder();
+    foreach(var line in message.Split('\n')){
+       int offset=0;
+       do{
+          int count=Math.Min(limit,line.Length-offset);
+          if(count>0&&offset+count<line.Length&&char.IsHighSurrogate(line[offset+count-1]))count--;
+          var chunk=line.Substring(offset,count);
+          if(block.Length>0&&block.Length+chunk.Length+1>limit){parts.Add(block.ToString().TrimEnd('\n'));block.Clear();}
+          block.Append(chunk).Append('\n');offset+=count;
+       }while(offset<line.Length);
+    }
+    if(block.Length>0)parts.Add(block.ToString().TrimEnd('\n'));
+    return parts.ToArray();
  }
  public static async Task Send(Config c,List<JsonObject> rows,string link,string changes="",Project project=null,Job job=null){
     c.CheckNotify();
     string key=c.Secret(),msg=MessageText.Completion(c,rows,link,changes,project,job),chat="https://api.clickup.com/api/v3/workspaces/"+c.Workspace+"/chat/channels/";
+    var parts=Parts(msg);
     var errors=new List<string>();
-    if(c.TaskKey()!="")try{await Request("https://api.clickup.com/api/v2/task/"+c.TaskKey()+"/comment",key,new{comment_text=msg,notify_all=false},true);}catch(Exception ex){errors.Add("Task: "+Err(ex));}
+    if(c.TaskKey()!="")try{foreach(var part in parts)await Request("https://api.clickup.com/api/v2/task/"+c.TaskKey()+"/comment",key,new{comment_text=part,notify_all=false},true);}catch(Exception ex){errors.Add("Task: "+Err(ex));}
     foreach(var id in c.UserIds())try{
         var result=await Request(chat+"direct_message",key,new{user_ids=new[]{id}},true);
         string channel=(result["data"]?["id"]??result["id"])?.ToString();
         if(string.IsNullOrEmpty(channel))throw new Exception("Missing DM channel ID.");
-        await Request(chat+Uri.EscapeDataString(channel)+"/messages",key,new{type="message",content=msg,content_format="text/md"},true);
+        foreach(var part in parts)await Request(chat+Uri.EscapeDataString(channel)+"/messages",key,new{type="message",content=part,content_format="text/md"},true);
     }catch(Exception ex){errors.Add(id+": "+Err(ex));}
     if(errors.Count>0)throw new Exception("ClickUp unconfirmed. "+string.Join(" ",errors));
  }
