@@ -55,9 +55,18 @@ public sealed class Reader : IDisposable {
  async Task<bool> Yes(string code)=>(await Js(code))?.ToString().ToLowerInvariant()=="true";
  const string Block=@"!!(/checkpoint\/|validatecaptcha/i.test(location.pathname)||document.querySelector('#captchacharacters,img[src*=captcha]')||/check the box to continue|i am human|verify you are human|not a robot|enter the characters you see|automated access to amazon/i.test(document.body?.innerText||''))";
  const string Header=@"[...document.querySelectorAll('#glow-ingress-line2,#nav-global-location-popover-link,#glow-ingress-block')].map(x=>x.innerText).join(' ')";
- async Task<bool> AtZip(string zip)=>Regex.IsMatch((await Js(Header))?.ToString()?.ToUpperInvariant()??"",@"(?<!\d)"+Regex.Escape(zip).Replace(@"\ ",@"\s*")+@"(?!\d)");
+ internal static bool ZipMatches(string header,string zip){
+    if(string.IsNullOrWhiteSpace(zip))return false;
+    string Digits(string text)=>string.Concat(text.Select(c=>char.IsDigit(c)?((int)char.GetNumericValue(c)).ToString(CultureInfo.InvariantCulture):c.ToString()));
+    string compact=Regex.Replace(Digits(zip).ToUpperInvariant(),@"[\s-]","");
+    string pattern=string.Join(@"[\s\-\u2010-\u2015\uff0d]*",compact.Select(c=>Regex.Escape(c.ToString())));
+    string normalized=Regex.Replace(Digits(header).ToUpperInvariant(),@"[\u200b-\u200f\u202a-\u202e]","");
+    return Regex.IsMatch(normalized,@"(?<!\d)"+pattern+@"(?!\d)");
+ }
+ async Task<bool> AtZip(string zip)=>ZipMatches((await Js(Header))?.ToString()??"",zip);
  bool triedProductLocation;
  public async Task Location(string zip){
+    if(string.IsNullOrWhiteSpace(zip))return;
     try{
        await Go("https://www."+host+"/");await Task.Delay(1500);
        await SetLocation(zip);
@@ -65,16 +74,16 @@ public sealed class Reader : IDisposable {
  }
  async Task<bool> SetLocation(string zip){
        if(await Yes(Block)||await AtZip(zip))return false;
-       if(!await Yes("!!document.querySelector('#GLUXZipUpdateInput')")){
+       if(!await Yes("!!document.querySelector('#GLUXZipUpdateInput,#GLUXZipUpdateInput_0')")){
            await Js("(document.querySelector('#nav-global-location-popover-link')||document.querySelector('#glow-ingress-block'))?.click()");
        }
        for(int i=0;i<18;i++){
           await Task.Delay(260);
-          if(await Yes("!!document.querySelector('#GLUXZipUpdateInput')"))break;
+          if(await Yes("!!document.querySelector('#GLUXZipUpdateInput,#GLUXZipUpdateInput_0')"))break;
           if(await Yes(Block))return false;
        }
-       var action=@"(()=>{let x=document.querySelector('#GLUXZipUpdateInput');if(!x)return false;x.focus();x.value=ZIP;x.dispatchEvent(new Event('input',{bubbles:true}));x.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('#GLUXZipUpdate input,#GLUXZipUpdate button,input[aria-labelledby=GLUXZipUpdate-announce]')?.click();return true})()";
-       if(Program.Test)Diagnostics.Log("ZIP input found: "+await Yes("!!document.querySelector('#GLUXZipUpdateInput')"));
+       var action=@"(()=>{const zip=ZIP;let x=document.querySelector('#GLUXZipUpdateInput');const a=document.querySelector('#GLUXZipUpdateInput_0'),b=document.querySelector('#GLUXZipUpdateInput_1');const set=(e,v)=>{e.focus();e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));};if(x)set(x,zip);else if(a&&b){const digits=zip.replace(/\D/g,'');if(digits.length!==7)return false;set(a,digits.slice(0,3));set(b,digits.slice(3));}else return false;document.querySelector('#GLUXZipUpdate input,#GLUXZipUpdate button,input[aria-labelledby=GLUXZipUpdate-announce]')?.click();return true})()";
+       if(Program.Test)Diagnostics.Log("ZIP input found: "+await Yes("!!document.querySelector('#GLUXZipUpdateInput,#GLUXZipUpdateInput_0')"));
        if(await Yes(action.Replace("ZIP",JsonSerializer.Serialize(zip)))){
           await Task.Delay(2250);
           try{await Js("document.querySelector('#GLUXConfirmClose, #GLUXConfirmClose-announce, #GLUXZipConfirmationButton, #GLUXConfirmClose input')?.click()");}catch{}
@@ -91,7 +100,7 @@ public sealed class Reader : IDisposable {
         await Go(d.Val("Amazon URL"),fixture);
         if(fixture==null)await Task.Delay(1250);
         if(await Yes(Block))return Check("Amazon CAPTCHA / human verification");
-        if(fixture==null&&!triedProductLocation&&!await AtZip(cfg.Zip)&&await Yes("!!document.querySelector('#productTitle')")){
+        if(fixture==null&&cfg.Zip!=""&&!triedProductLocation&&!await AtZip(cfg.Zip)&&await Yes("!!document.querySelector('#productTitle')")){
            triedProductLocation=true;
            bool changed=false;
            try{changed=await SetLocation(cfg.Zip);}catch(Exception ex){if(Program.Test)Diagnostics.Log("Product ZIP: "+Err(ex));}
@@ -111,11 +120,12 @@ public sealed class Reader : IDisposable {
         Merge((await Js(pdp+args))?.AsObject());
         if(d.Val("PDP Title")=="")return Check("Product title unavailable");
         if(cfg.Has("Title Length"))d["Title Length"]=d.Val("PDP Title").EnumerateRunes().Count();
-        bool zip=await AtZip(cfg.Zip);
+        bool zip=cfg.Zip==""||await AtZip(cfg.Zip);
 
-        if(zip)d["Delivery ZIP"]=cfg.Zip;
+        if(zip&&cfg.Zip!="")d["Delivery ZIP"]=cfg.Zip;
+        if(cfg.Zip=="")d["Check Notes"]="No postcode configured; current Amazon delivery location used.";
         bool canBuy=await Yes(@"[...document.querySelectorAll('#add-to-cart-button,#buy-now-button,#add-to-cart-button-ubb')].some(e=>!e.disabled&&e.getClientRects().length>0)");
-        bool absent=await Yes(@"/currently unavailable|temporarily out of stock|no featured offers|see all buying options/i.test([...document.querySelectorAll('#availability,#buybox-see-all-buying-choices,#desktop_buybox')].map(e=>e.innerText).join(' '))");
+        bool absent=await Yes(@"/currently unavailable|temporarily out of stock|no featured offers|see all buying options|derzeit nicht verfügbar|actuellement indisponible|attualmente non disponibile|no disponible|não disponível|niet beschikbaar|niedostępny|tillfälligt slut|şu anda mevcut değil|在庫切れ|現在お取り扱い|غير متوفر/i.test([...document.querySelectorAll('#availability,#buybox-see-all-buying-choices,#desktop_buybox')].map(e=>e.innerText).join(' '))");
         string seller=d.Val("Sold by");
         if(!zip)Check("Delivery ZIP unconfirmed. Use Amazon setup if needed.");
         else if(!canBuy&&absent)d["Buy Box"]="No Buy Box";

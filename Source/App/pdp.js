@@ -1,4 +1,4 @@
-// Extract visible Amazon US listing attributes only. Never select a carousel price.
+// Extract visible Amazon listing attributes across regional stores. Never select a carousel price.
 fields => {
   const want=k=>fields.includes(k)
   const any=(...keys)=>keys.some(want)
@@ -10,16 +10,23 @@ fields => {
   const first=(...ss)=>ss.map(s=>all(s).find(visible)).find(Boolean)
   const val=(...ss)=>text(first(...ss))
   const match=(str,re)=>str.match(re)?.[1]||''
+  const digits=x=>clean(x).replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)-0x660)).replace(/[\u06f0-\u06f9]/g,c=>String(c.charCodeAt(0)-0x6f0))
   const money=x=>{
-    const m=clean(x).replace(/,/g,'').match(/[$£]\s*(\d+(?:\.\d{1,2})?)/)
-    return m?Number(m[1]):null
+    let raw=digits(x).replace(/\u066b/g,'.').replace(/\u066c/g,',').match(/\d[\d\s.,']*/)?.[0]
+    if(!raw)return null
+    raw=raw.replace(/[\s']/g,'')
+    const dot=raw.lastIndexOf('.'),comma=raw.lastIndexOf(',')
+    const last=Math.max(dot,comma),tail=last<0?0:raw.length-last-1
+    const decimal=last>=0&&(dot>=0&&comma>=0||tail===1||tail===2)
+    const value=decimal?raw.slice(0,last).replace(/[.,]/g,'')+'.'+raw.slice(last+1):raw.replace(/[.,]/g,'')
+    return /^\d+(?:\.\d+)?$/.test(value)?Number(value):null
   }
   const priceOf=e=>{
     if(!e) return null
     const hidden=e.querySelector('.a-offscreen')
     if (hidden && money(hidden.textContent)!=null) return money(hidden.textContent)
     const w=e.querySelector('.a-price-whole'), f=e.querySelector('.a-price-fraction')
-    if (w && f) return money('$'+text(w).replace(/\D/g,'')+'.'+text(f))
+    if(w){const whole=digits(text(w)).replace(/\D/g,''),fraction=f?digits(text(f)).replace(/\D/g,''):'';if(whole)return Number(whole+(fraction?'.'+fraction:''))}
     return money(text(e))
   }
   const roots=['#corePriceDisplay_desktop_feature_div','#corePrice_feature_div','#apex_desktop','#price','#desktop_buybox']
@@ -38,8 +45,9 @@ fields => {
   const seller=text(link)||val('#merchantInfoFeature_feature_div .offer-display-feature-text-message','#tabular-buybox .tabular-buybox-text[tabular-attribute-name="Sold by"]')
   const sellerID=want('Seller ID')?(link?.href?new URL(link.href).searchParams.get('seller'):''):''
   const rating=want('Stars')?(val('#acrPopover .a-icon-alt','#averageCustomerReviews .a-icon-alt','#acrPopover')||document.querySelector('#acrPopover')?.title||''):''
+  const star=digits(rating).match(/5つ星のうち\s*([0-5](?:[.,]\d+)?)/)?.[1]||digits(rating).match(/([0-5](?:[.,]\d+)?)/)?.[1]||''
   const reviews=want('Ratings')?(val('#acrCustomerReviewText','#averageCustomerReviews a[href*="customerReviews"]')):''
-  const count=match(reviews,/([\d,]+)\s*(?:ratings?|global ratings?|\)|reviews?|$)/i)
+  const count=digits(reviews).match(/\d[\d\s.,]*/)?.[0]?.replace(/\D/g,'')||''
   const offerText=want('Offers')?(val('#olp_feature_div','#buybox-see-all-buying-choices','#dynamic-aod-ingress-box','#aod-ingress-link')):''
   const offers=match(offerText,/\(([\d,]+)\)\s*(?:from|new|used|offers?)|^$/i)||match(offerText,/([\d,]+)\s*(?:new|offers?|sellers?)\b/i)
   const rank=want('Best Sellers Rank')?(all('#productDetails_detailBullets_sections1 tr,#productDetails_db_sections tr,#detailBulletsWrapper_feature_div li,#productDetails_feature_div tr').map(text).find(t=>/^Best Sellers Rank/i.test(t))):''
@@ -56,7 +64,7 @@ fields => {
    'Availability':want('Availability')&&val('#availability','#availability_feature_div','#outOfStock'),
    'Delivery':want('Delivery')&&val('#mir-layout-DELIVERY_BLOCK-slot-PRIMARY_DELIVERY_MESSAGE_LARGE','#deliveryBlockMessage','#delivery-message','#ddmDeliveryMessage').slice(0,300),
    'Offers':offers?Number(offers.replaceAll(',','')):null,
-   'Stars':Number(match(rating,/([0-5](?:\.\d+)?)\s*(?:out of 5|$)/i))||null,
+   'Stars':Number(star.replace(',','.'))||null,
    'Ratings':count?Number(count.replaceAll(',','')):null,
    'Bought in Past Month':want('Bought in Past Month')&&val('#socialProofingAsinFaceout_feature_div','#social-proofing-faceout-title-tk_bought').slice(0,120),
    'Best Sellers Rank':clean(rank).replace(/^Best Sellers Rank\s*:?\s*/i,'').slice(0,550),

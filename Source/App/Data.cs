@@ -28,10 +28,10 @@ public class Config {
  public string Brand{get;set;}="";
  public string Market{get;set;}="US";
  public string ReportMarket{get;set;}="";
- public string Host()=>Market switch{"CA"=>"amazon.ca","UK"=>"amazon.co.uk",_=>"amazon.com"};
+ public string Host()=>MarketCatalog.Get(Market).Host;
  public string Sheet{get;set;}="";
  public string Seller{get;set;}="";
- public string Zip{get;set;}="10001";
+ public string Zip{get;set;}="90210";
  [System.Text.Json.Serialization.JsonIgnore] public string Key{get;set;}="";
  public bool Notify{get;set;}
  public string TaskId{get;set;}="";
@@ -115,7 +115,7 @@ public static class Data {
        if(k=="Date")return DateTime.FromOADate(n).ToString("yyyy-MM-dd");
        if(k=="Time (BDT)")return DateTime.FromOADate(n).ToString("HH:mm:ss");
        if(k=="Savings")return n.ToString("0.0%",CultureInfo.InvariantCulture);
-       if(k=="PDP Price"||k=="Crossed Price")return (r.Val("_market")=="UK"?"£":"$")+n.ToString("0.00",CultureInfo.InvariantCulture);
+       if(k=="PDP Price"||k=="Crossed Price")return MarketCatalog.Money(r.Val("_market"),n);
     }
     return v;
  }

@@ -6,7 +6,7 @@ class Diagnostics {
  public static async Task Run(string[] args){
 
     SkuInput.Test();
-    var cfg=new Config{Seller="Test seller"};
+    var cfg=new Config{Seller="Test seller",Zip="10001"};
     Check(Fields.Length==40,"40 columns including SKU");
     Check(Parse("B0C6F4F9L1 b0c6f4f9l1 https://www.amazon.com/dp/B0G5PH2HFK").ids.Count==2,"ASIN + URL + duplicate");
     await Offline.Exercise();
@@ -17,11 +17,11 @@ class Diagnostics {
     var r=await rd.Read(a,cfg,html);
     Log(r.ToJsonString());
     Check(r.Val("Buy Box")=="Winning"&&r.Val("PDP Price")=="19.23"&&r.Val("Bullet Point Count")=="2"&&r.Val("Premium A+ Content Status")=="Yes","WebView2 product after CAPTCHA");
-    var lite=new Config{Columns=["Bullet Point Count","Title Length"],IncludeSync=false,Seller="Test seller"};
+    var lite=new Config{Columns=["Bullet Point Count","Title Length"],IncludeSync=false,Seller="Test seller",Zip="10001"};
     var cut=lite.Project(await rd.Read(a,lite,html));
     Check(cut.Count==5&&cut.Val("Title Length")=="9"&&cut.Val("Bullet Point Count")=="2"&&cut.Val("Buy Box")=="Winning","Independent fields and required status");
     foreach(string field in Fields.Where(k=>!Config.Required(k))){
-        var one=new Config{Columns=[field],Seller="Test seller"};
+        var one=new Config{Columns=[field],Seller="Test seller",Zip="10001"};
         var temp=await rd.Read(a,one,html);
         if(temp.Val("Buy Box")!="Winning"||!temp.ContainsKey(field))throw new Exception("Column failed "+field+" "+temp.Val("Check Notes"));
         one.Project(temp);

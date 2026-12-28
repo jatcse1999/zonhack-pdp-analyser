@@ -32,7 +32,7 @@ static class MultiMarketChecks {
     Check(rejected&&invalid.Jobs.Count==0,"Invalid market settings cannot leave a partially queued run");
     using(var picker=new MarketplacePicker(selected){ShowInTaskbar=false,Opacity=0}){
        picker.Show();await Task.Yield();
-       Check(picker.Choices.Values.All(c=>c.Checked)&&picker.Postcodes["UK"].Text=="SW1A 1AA","Marketplace picker restores all selections and postal codes");
+       Check(selected.Keys.All(m=>picker.Choices[m].Checked)&&picker.Choices.Count==23&&picker.Postcodes["UK"].Text=="SW1A 1AA","Marketplace picker restores all selections and postal codes");
        picker.Choices["CA"].Checked=false;Check(!picker.Postcodes["CA"].Enabled,"Unselected marketplace postal field is disabled");
        picker.Choices["CA"].Checked=true;Program.Capture(picker,"multi-market-picker");picker.Close();
     }

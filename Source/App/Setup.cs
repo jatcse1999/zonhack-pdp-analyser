@@ -28,8 +28,8 @@ sealed class EditProject:Form{
     var name=Input(l,"Project name",isNew?"":p.Name,"Brand or client",18,79,196,"brief");name.MaxLength=60;
     var seller=Input(l,"Target seller names",p.C.Seller,"Comma separated",225,79,197,"user");
     Caption(l,"Marketplaces",19,126,190);var zipLabel=Caption(l,p.C.Market+" postal code",226,126,196);
-    var zip=Input(l,"Postal code",p.C.Zip,"10001",225,149,197,"pin");
-    var markets=Act(l,p.MarketLabel(),"globe",18,149,196,40,()=>{});
+    var zip=Input(l,"Postal code",p.C.Zip,MarketCatalog.Get(p.C.Market).Postcode,225,149,197,"pin");
+    var markets=Act(l,(p.Markets().Count>3?p.Markets().Count+" markets":p.MarketLabel()),"globe",18,149,196,40,()=>{});
     markets.AccessibleName="Select project marketplaces";
     var drafts=p.Markets().Keys.ToDictionary(m=>m,m=>p.Products(m).Text());
     string activeMarket=p.C.Market;bool loadingMarkets=false;
@@ -55,12 +55,12 @@ sealed class EditProject:Form{
        if(p.PriorMarket=="")p.PriorMarket=p.C.Market;
        p.Marketplaces=pick.Value;
        if(!p.Marketplaces.ContainsKey(p.C.Market))p.C.Market=p.Marketplaces.Keys.First();
-       p.C.Zip=p.Marketplaces[p.C.Market];zip.Text=p.C.Zip;markets.Text=p.MarketLabel();zipLabel.Text=p.C.Market+" postal code";
+       p.C.Zip=p.Marketplaces[p.C.Market];zip.Text=p.C.Zip;markets.Text=p.Markets().Count>3?p.Markets().Count+" markets":p.MarketLabel();zipLabel.Text=p.C.Market+" postal code";
        foreach(string m in p.Marketplaces.Keys)if(!drafts.ContainsKey(m))drafts[m]="";
        loadingMarkets=true;marketOrder=p.Marketplaces.Keys.ToList();asinMarket.Items.Clear();asinMarket.Items.AddRange(marketOrder.Select(m=>m+" · ASIN + SKU").ToArray());
        if(!marketOrder.Contains(activeMarket))activeMarket=p.C.Market;
        asinMarket.SelectedIndex=marketOrder.IndexOf(activeMarket);loadingMarkets=false;ids.Text=drafts[activeMarket];
-       zip.PlaceholderText=p.C.Market switch{"UK"=>"SW1A 1AA","CA"=>"M5V 2T6",_=>"10001"};
+       zip.PlaceholderText=MarketCatalog.Get(p.C.Market).Postcode;
     };
     void Append(string s){if(!string.IsNullOrWhiteSpace(s))ids.AppendText((ids.TextLength==0?"":"\r\n")+s.Trim());}
     Act(l,"Paste","paste",181,202,102,33,()=>{if(Clipboard.ContainsText())Append(Clipboard.GetText());});

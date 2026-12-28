@@ -3,34 +3,53 @@ using static PDP.FieldsUI;
 using static PDP.ScheduleEditor;
 namespace PDP;
 sealed class MarketplacePicker:Form {
- public static readonly string[] Supported=["US","CA","UK"];
+ public static readonly string[] Supported=MarketCatalog.All.Select(m=>m.Code).ToArray();
  public Dictionary<string,string> Value=new();
  internal readonly Dictionary<string,CheckBox> Choices=new();
  internal readonly Dictionary<string,TextBox> Postcodes=new();
- public static bool Valid(string market,string zip)=>Supported.Contains(market)&&Regex.IsMatch(zip??"",market switch{
-    "US"=>@"^\d{5}$","CA"=>@"^[A-Z]\d[A-Z] ?\d[A-Z]\d$",_=>@"^[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}$"});
+ internal readonly TextBox Search;
+ internal readonly Button Defaults;
+ public static bool Valid(string market,string zip)=>MarketCatalog.Valid(market,zip);
  public MarketplacePicker(Dictionary<string,string> current){
-    Base(this,"ZonHack   /   Project marketplaces",590,463);
+    Base(this,"ZonHack   /   Project marketplaces",820,648);
     FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=MinimizeBox=false;StartPosition=FormStartPosition.CenterParent;
-    var card=Section(this,"Marketplaces","globe",16,16,558,351);
-    L(card,"Select markets and set each delivery postal code.",19,56,515,29,10,false,Slate);
-    string[] names=["US • United States","CA • Canada","UK • United Kingdom"];
-    string[] defaults=["10001","M5V 2T6","SW1A 1AA"];
-    for(int i=0;i<Supported.Length;i++){
-       string market=Supported[i];int y=107+i*64;
-       var check=new CheckBox{Text=names[i],Checked=current.ContainsKey(market),Bounds=new(21,y,270,40),Font=F(11,true),AccessibleName=market+" marketplace",AutoSize=false};
-       card.Controls.Add(check);Choices[market]=check;
-       var postal=Input(card,market+" postal code",current.GetValueOrDefault(market,defaults[i]),defaults[i],310,y,226,"pin");
-       postal.Enabled=check.Checked;check.CheckedChanged+=(_,_)=>postal.Enabled=check.Checked;Postcodes[market]=postal;
+    L(this,"Amazon marketplaces • 23",22,15,506,40,17,true);
+    L(this,"Select markets and review each delivery postcode.",23,52,730,24,10,false,Slate);
+    Search=Input(this,"Find marketplace","","Search country, code or Amazon domain",20,88,492,"search");
+    Defaults=Act(this,"Use default postcodes","retry",528,88,272,40,()=>{
+       foreach(var m in MarketCatalog.All)Postcodes[m.Code].Text=m.Postcode;
+    },"soft");
+    var scroll=new Panel{Bounds=new(20,140,780,416),AutoScroll=true,BackColor=Color.White};Controls.Add(scroll);
+    var sections=new Dictionary<string,Label>();var rows=new Dictionary<string,Panel>();
+    foreach(var m in MarketCatalog.All){
+       if(!sections.ContainsKey(m.Region))sections[m.Region]=L(scroll,m.Region,10,0,730,28,11,true,Teal);
+       var row=new Panel{Bounds=new(0,0,754,53),BackColor=Color.White};scroll.Controls.Add(row);rows[m.Code]=row;
+       var check=new CheckBox{Text=m.Code+" • "+m.Name,Checked=current.ContainsKey(m.Code),Bounds=new(10,6,463,36),Font=F(10.5f,true),AccessibleName=m.Code+" marketplace",AutoSize=false};
+       row.Controls.Add(check);Choices[m.Code]=check;
+       var postal=Input(row,m.Code+" postal code",current.GetValueOrDefault(m.Code,m.Postcode),m.Postcode==""?"Optional / current location":m.Postcode,490,5,246,"pin");
+       postal.Enabled=check.Checked;check.CheckedChanged+=(_,_)=>postal.Enabled=check.Checked;Postcodes[m.Code]=postal;
     }
-    L(card,"Set separate ASIN/SKU lists in the project editor.\nAll markets finish before one combined ClickUp summary is sent.",20,299,515,43,9.2f,false,Slate);
-    var error=L(this,"",20,374,550,28,9.3f,true,Rust);
-    CancelButton=Act(this,"Cancel","",281,412,112,37,()=>DialogResult=DialogResult.Cancel);
-    Act(this,"Apply markets","save",405,412,169,37,()=>{
+    void Filter(){
+       scroll.SuspendLayout();scroll.AutoScrollPosition=Point.Empty;int y=4;
+       foreach(var region in sections.Keys){
+          var matches=MarketCatalog.All.Where(m=>m.Region==region&&(m.Code+" "+m.Name+" "+m.Host+" "+m.Region).Contains(Search.Text.Trim(),StringComparison.OrdinalIgnoreCase)).ToArray();
+          sections[region].Visible=matches.Length>0;sections[region].Top=y;
+          if(matches.Length>0)y+=32;
+          foreach(var m in MarketCatalog.All.Where(m=>m.Region==region)){
+             var row=rows[m.Code];row.Visible=matches.Contains(m);if(row.Visible){row.Top=y;y+=53;}
+          }
+       }
+       scroll.AutoScrollMinSize=new Size(0,y+5);scroll.ResumeLayout();
+    }
+    Search.TextChanged+=(_,_)=>Filter();Shown+=(_,_)=>Filter();
+    L(this,"Separate ASIN/SKU lists per market • one combined ClickUp summary.\nSA / AE may use the current Amazon delivery location without a postcode.",22,564,773,38,9.1f,false,Slate);
+    var error=L(this,"",22,605,392,35,9.2f,true,Rust);
+    CancelButton=Act(this,"Cancel","",435,605,124,34,()=>DialogResult=DialogResult.Cancel);
+    Act(this,"Apply markets","save",572,605,228,34,()=>{
        var selected=new Dictionary<string,string>();
        foreach(string market in Supported.Where(m=>Choices[m].Checked)){
           string zip=Postcodes[market].Text.Trim().ToUpperInvariant();
-          if(!Valid(market,zip)){error.Text="Check the delivery postal code for "+market+".";Postcodes[market].Focus();return;}
+          if(!Valid(market,zip)){error.Text="Check the postcode for "+market+".";Search.Text=market;Postcodes[market].Focus();return;}
           selected[market]=zip;
        }
        if(selected.Count==0){error.Text="Select at least one marketplace.";return;}

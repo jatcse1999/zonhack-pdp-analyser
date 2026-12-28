@@ -142,7 +142,7 @@ partial class Sheets(Config cfg) {
         "Winning"=>new{red=.83,green=.96,blue=.9},"Not Winning"=>new{red=1.0,green=.86,blue=.83},"CHECK"=>new{red=1.0,green=.94,blue=.78},_=>new{red=.9,green=.94,blue=.98}};
     if(!head){
         string type=col switch{"Date"=>"DATE","Time (BDT)"=>"TIME","PDP Price" or "Crossed Price"=>"CURRENCY","Savings"=>"PERCENT",_=>""};
-        if(type!="")format["numberFormat"]=new{type,pattern=type switch{"DATE"=>"yyyy-mm-dd","TIME"=>"hh:mm:ss","CURRENCY"=>(market=="UK"?"\"£\"#,##0.00":"\"$\"#,##0.00"),_=>"0.0%"}};
+        if(type!="")format["numberFormat"]=new{type,pattern=type switch{"DATE"=>"yyyy-mm-dd","TIME"=>"hh:mm:ss","CURRENCY"=>MarketCatalog.SheetMoney(market),_=>"0.0%"}};
     }
     var cell=new Dictionary<string,object>{{"userEnteredFormat",format}};
     if(val!=null&&val.ToString()!="")cell["userEnteredValue"]=val.GetValueKind()==JsonValueKind.Number?(object)new{numberValue=val}:new{stringValue=val.ToString()};

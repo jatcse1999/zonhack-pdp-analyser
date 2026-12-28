@@ -1,11 +1,11 @@
 # Separate marketplace lists and combined reporting
 
-Version 4.11.0 supports US, Canada and UK in one project, with separate ASIN/SKU
+Version 4.12.0 supports all 23 catalogued Amazon stores in one project, with separate ASIN/SKU
 lists and one combined ClickUp completion summary for each project start.
 
 1. Open Edit project and click Marketplaces.
 2. Select the markets, check their postal codes and choose Apply markets.
-3. Use the marketplace selector above the ASIN text box to select US, CA or UK.
+3. Use the marketplace selector above the ASIN text box to select the marketplace.
 4. Paste or import that market's ASIN/SKU pairs, then switch to the next market.
 5. Save project or Save and run. Use ASIN [Tab] SKU or a CSV with ASIN/SKU headers.
 
@@ -47,7 +47,7 @@ selected market and preserve that saved run's SKU mapping.
 
 Runs queued by versions before 4.11.0 retain their original snapshots and delivery
 behavior. New project starts use combined reporting. Update every PC sharing
-the project to 4.11.0 before editing its market-specific product lists.
+the project to 4.12.0 before editing its market-specific product lists.
 
 ## Validation
 
@@ -56,3 +56,5 @@ the same ASIN, list switching, save/sync round trips, market snapshots, independ
 Sheet prices and history tabs, one combined summary after all markets finish,
 combined notification retry, partial Sheet failure and independent Sheet retry.
 No live notifications or dummy rows in a user's Google Sheet are used for tests.
+
+See [all marketplaces and default postcodes](ALL-MARKETPLACES.md).
