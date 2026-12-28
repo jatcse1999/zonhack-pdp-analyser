@@ -59,7 +59,6 @@ static class Api {
  }
  public static string Summary(Config c,List<JsonObject> rows,string link){
     string Clean(string text)=>Regex.Replace(text??"",@"[\r\n]+"," ").Trim();
-    int Count(string state)=>rows.Count(x=>x.Val("Buy Box")==state);
     string date=rows.FirstOrDefault()?.Display("Date");
     if(string.IsNullOrEmpty(date))date=DateTime.UtcNow.AddHours(6).ToString("yyyy-MM-dd");
     string name=Clean(c.Brand==""?c.Seller==""?"Project":c.Seller:c.Brand);
@@ -68,12 +67,16 @@ static class Api {
        "ZonHack • Amazon "+c.Market+" • "+date,
        "",
        "RUN SUMMARY",
-       $"Checked: {rows.Count} | Winning: {Count("Winning")} | Not Winning: {Count("Not Winning")}",
-       $"Needs Check: {Count("CHECK")} | No Buy Box: {Count("No Buy Box")}"
+       Counts(rows)
     };
-    if(Count("Offer found")>0)lines[^1]+=" | Offer Found: "+Count("Offer found");
     if(link!=""){lines.Add("");lines.Add("FULL REPORT • Google Sheet");lines.Add(link);}
     return string.Join("\n",lines);
+ }
+ public static string Counts(List<JsonObject> rows){
+    int Count(string state)=>rows.Count(x=>x.Val("Buy Box")==state);
+    string text=$"Checked: {rows.Count} | Winning: {Count("Winning")} | Not Winning: {Count("Not Winning")}\nNeeds Check: {Count("CHECK")} | No Buy Box: {Count("No Buy Box")}";
+    if(Count("Offer found")>0)text+=" | Offer Found: "+Count("Offer found");
+    return text;
  }
  public static string[] Parts(string message,int limit=6000){
     var parts=new List<string>();var block=new StringBuilder();
@@ -95,6 +98,7 @@ static class Api {
     if(deliveryNote!="")msg+="\n\n"+deliveryNote;
     await SendText(c,msg);
  }
+ public static Task SendCombined(Config c,List<Job> jobs,Project p)=>SendText(c,MessageText.Combined(c,jobs,p));
  public static async Task SendTest(Config c,string projectName){
     await TestClick(c);
     string name=projectName==""?"Project connection":Regex.Replace(projectName,@"[\r\n]+"," ");

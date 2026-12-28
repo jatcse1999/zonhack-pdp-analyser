@@ -11,7 +11,7 @@ Windows x64, .NET Desktop Runtime 8 and Microsoft Edge WebView2 Runtime are requ
 ## Features
 
 - Separate projects with ASIN and optional SKU import, marketplaces and selected report columns
-- Multiple US, CA and UK marketplaces per project, with separate market runs and report tabs
+- Multiple US, CA and UK marketplaces per project, separate ASIN/SKU lists and one combined ClickUp summary
 - Multiple scheduled runs per day and manual runs
 - Local SQLite storage and Google Sheets project sync
 - Saved reports and history
@@ -34,7 +34,7 @@ Windows x64, .NET Desktop Runtime 8 and Microsoft Edge WebView2 Runtime are requ
 Existing installations use the same local workspace. To move Windows startup to this EXE, save **Drive & PC** settings from the new installation.
 
 To select multiple markets, open **Edit project > Marketplaces** and set each
-market's postal code. See [the multi-market guide](docs/MULTI-MARKET.md).
+market's postal code. Switch the selector above the ASIN box to enter each market's own list. See [the multi-market guide](docs/MULTI-MARKET.md).
 
 ## Custom ClickUp messages
 

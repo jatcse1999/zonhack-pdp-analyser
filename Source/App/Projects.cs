@@ -3,7 +3,14 @@ using System.IO.Compression;
 using System.Text.Json.Serialization;
 namespace PDP;
 
+sealed class MarketProducts {
+ public string[] Items{get;set;}=[];
+ public Dictionary<string,string> Skus{get;set;}=new();
+ public string Text()=>string.Join("\r\n",Items.Select(a=>a+(Skus.TryGetValue(a,out var sku)&&sku!=""?"\t"+sku:"")));
+}
+
 sealed class Job {
+ public string BatchId{get;set;}="";
  public string Id{get;set;}=Guid.NewGuid().ToString("N");
  public string Code{get;set;}=Ticket();
  public static string Ticket()=>"ZH-"+Guid.NewGuid().ToString("N")[..10].ToUpperInvariant();
@@ -58,6 +65,9 @@ sealed class Project {
 
  public Config C{get;set;}=new();
  public Dictionary<string,string> Marketplaces{get;set;}=new();
+ public Dictionary<string,MarketProducts> MarketLists{get;set;}=new();
+ public MarketProducts Products(string market)=>MarketLists.TryGetValue(market,out var list)?list:new(){Items=Items.ToArray(),Skus=new(C.Skus)};
+ public int ProductCount()=>Markets().Keys.Sum(m=>Products(m).Items.Length);
  public string LegacyReportMarket{get;set;}="";
  public string PriorMarket{get;set;}="";
  public Dictionary<string,string> Markets()=>Marketplaces.Count==0?new(){{C.Market,C.Zip}}:new(Marketplaces);
@@ -128,8 +138,10 @@ sealed class Project {
  public Job Add(DateTime due,bool manual=false,string reason=""){
     foreach(var (market,zip) in Markets())if(!MarketplacePicker.Valid(market,zip))throw new Exception("Check the delivery postal code for "+market+".");
     Job first=null;
+    string batch=Markets().Count>1?Guid.NewGuid().ToString("N"):"";
     foreach(var (market,zip) in Markets()){
        var job=AddMarket(due,market,zip,manual,reason);
+       job.BatchId=batch;
        first??=job;
     }
     return first??throw new Exception("Select at least one marketplace.");
@@ -139,6 +151,7 @@ sealed class Project {
     if(!MarketplacePicker.Valid(market,zip))throw new Exception("Check the delivery postal code for "+market+".");
     if(LegacyReportMarket=="")LegacyReportMarket=C.Market;
     var job=new Job{Due=due,Ready=due,Manual=manual,Items=Items.ToArray(),Options=C.Clone(),Title=Name};
+    var products=Products(market);job.Items=products.Items.ToArray();job.Options.Skus=new(products.Skus);
     job.Options.Market=market;job.Options.Zip=zip;
     job.Options.ReportMarket=reportMarket??(market==LegacyReportMarket?"":market);
     job.Options.Brand=Name;job.Options.Key="";job.Options.Encrypted="";
@@ -146,6 +159,19 @@ sealed class Project {
     Jobs.Add(job);Log($"{job.Code}   Amazon {market}   {job.State}   {reason}");return job;
  }
  public void PrepareDelivery(Job job){
+    if(job.BatchId!=""){
+       var batch=Jobs.Where(j=>j.BatchId==job.BatchId).ToArray();
+       if(batch.Any(j=>!j.Finished))throw new Exception("Wait for all marketplace runs to finish before resending the combined report.");
+       bool pending=batch.Any(j=>j.NeedsSheet||j.NeedsMessage);
+       foreach(var member in batch.Where(j=>j.State=="Done"&&j.Results.Count>0)){
+          if(pending&&!member.NeedsSheet&&!member.NeedsMessage)continue;
+          PrepareSingleDelivery(member);
+       }
+       return;
+    }
+    PrepareSingleDelivery(job);
+ }
+ void PrepareSingleDelivery(Job job){
     if(Deleted||job.State!="Done"||job.Results.Count==0||!Jobs.Contains(job))throw new Exception("Choose a completed run with saved results.");
     bool pending=job.NeedsSheet||job.NeedsMessage;
     if(!pending){job.NeedsSheet=C.Sheet!="";job.NeedsMessage=C.Notify;}

@@ -172,32 +172,51 @@ sealed class Engine {
     }
     public async Task Outbox(Project p){
        if(p.Deleted)return;
-       foreach(var j in p.Jobs.Where(j=>j.State=="Done"&&(j.NeedsSheet||j.NeedsMessage)).OrderBy(j=>j.Due).ToArray()){
-          var errors=new List<string>();var c=PC.Credentials(p,j.DeliveryOptions??j.Options);
-          if(j.NeedsSheet){
-             try{
-                if(c.Sheet!=p.C.Sheet)throw new Exception("Report destination changed. Use History > Send report with current settings.");
-                if(Program.Test&&TestDeliverSheet!=null)j.SheetLink=await TestDeliverSheet(j,c);
-                else{
-                   var sheets=new Sheets(c);await sheets.Init(true);
-                   foreach(var batch in j.Results.Chunk(10))await sheets.Sync(batch.ToList());
-                   if(c.SaveRuns)await sheets.Archive(j);
-                   j.SheetLink=sheets.Link;
-                }
-                j.NeedsSheet=false;j.SheetDelivered=true;DB.Save(p);j.Export(p.Id);p.Log("Google Sheets saved   "+j.Code);
-             }catch(Exception ex){errors.Add("Google Sheets: "+Err(ex));}
-          }
-          if(j.NeedsMessage){
-             try{
-                if(c.TaskId!=p.C.TaskId||c.Workspace!=p.C.Workspace||c.Members!=p.C.Members)throw new Exception("ClickUp destination changed. Use History > Send report with current settings.");
-                c.ReportTemplate=p.C.ReportTemplate;
-                await Api.Send(c,j.Results,j.SheetLink,j.Alerts,p,j,j.NeedsSheet?"Google Sheets update pending. Results are saved locally.":"");
-                j.NeedsMessage=false;j.MessageDelivered=true;DB.Save(p);p.Log("ClickUp report sent   "+j.Code);
-             }catch(Exception ex){errors.Add("ClickUp: "+Err(ex));}
-          }
-          j.Log=string.Join("  |  ",errors);
-          if(errors.Count==0){p.Trouble="";p.Log("Delivery completed   "+j.Code);DB.Save(p);}
-          else{Alert(p,j.Log);DB.Save(p);}
+       var pending=p.Jobs.Where(j=>j.State=="Done"&&(j.NeedsSheet||j.NeedsMessage)).OrderBy(j=>j.Due).ToArray();
+       var errors=pending.ToDictionary(j=>j,j=>new List<string>());
+       // Finish attempting every available Sheet before composing a combined report.
+       foreach(var j in pending){
+          if(!j.NeedsSheet)continue;
+          var c=PC.Credentials(p,j.DeliveryOptions??j.Options);
+          try{
+             if(c.Sheet!=p.C.Sheet)throw new Exception("Report destination changed. Use History > Send report with current settings.");
+             if(Program.Test&&TestDeliverSheet!=null)j.SheetLink=await TestDeliverSheet(j,c);
+             else{
+                var sheets=new Sheets(c);await sheets.Init(true);
+                foreach(var batch in j.Results.Chunk(10))await sheets.Sync(batch.ToList());
+                if(c.SaveRuns)await sheets.Archive(j);
+                j.SheetLink=sheets.Link;
+             }
+             j.NeedsSheet=false;j.SheetDelivered=true;DB.Save(p);j.Export(p.Id);p.Log("Google Sheets saved   "+j.Code);
+          }catch(Exception ex){errors[j].Add("Google Sheets: "+Err(ex));}
        }
+       var processed=new HashSet<string>();
+       foreach(var j in pending.Where(j=>j.NeedsMessage)){
+          var group=j.BatchId==""?new List<Job>{j}:p.Jobs.Where(x=>x.BatchId==j.BatchId).ToList();
+          if(j.BatchId!=""&&(!processed.Add(j.BatchId)||group.Any(x=>!x.Finished)))continue;
+          try{
+             foreach(var member in group.Where(x=>x.NeedsMessage)){
+                var route=member.DeliveryOptions??member.Options;
+                if(route.TaskId!=p.C.TaskId||route.Workspace!=p.C.Workspace||route.Members!=p.C.Members)throw new Exception("ClickUp destination changed. Use History > Send report with current settings.");
+             }
+             var c=PC.Credentials(p,j.DeliveryOptions??j.Options);c.ReportTemplate=p.C.ReportTemplate;
+             if(j.BatchId!="")await Api.SendCombined(c,group,p);
+             else await Api.Send(c,j.Results,j.SheetLink,j.Alerts,p,j,j.NeedsSheet?"Google Sheets update pending. Results are saved locally.":"");
+             foreach(var member in group){member.NeedsMessage=false;member.MessageDelivered=true;}
+             DB.Save(p);p.Log(j.BatchId==""?"ClickUp report sent   "+j.Code:"Combined ClickUp report sent   "+j.BatchId[..10]);
+          }catch(Exception ex){
+             foreach(var member in group.Where(x=>x.NeedsMessage)){
+                if(!errors.ContainsKey(member))errors[member]=new();
+                errors[member].Add("ClickUp: "+Err(ex));
+             }
+          }
+       }
+       foreach(var (j,issues) in errors){
+          j.Log=string.Join("  |  ",issues);
+          if(issues.Count==0){if(!j.NeedsMessage&&!j.NeedsSheet)p.Log("Delivery completed   "+j.Code);}
+          else Alert(p,j.Log);
+       }
+       if(errors.Count>0&&errors.All(e=>e.Value.Count==0))p.Trouble="";
+       if(pending.Length>0)DB.Save(p);
     }
 }

@@ -31,8 +31,23 @@ sealed class EditProject:Form{
     var zip=Input(l,"Postal code",p.C.Zip,"10001",225,149,197,"pin");
     var markets=Act(l,p.MarketLabel(),"globe",18,149,196,40,()=>{});
     markets.AccessibleName="Select project marketplaces";
+    var drafts=p.Markets().Keys.ToDictionary(m=>m,m=>p.Products(m).Text());
+    string activeMarket=p.C.Market;bool loadingMarkets=false;
+    var marketOrder=p.Markets().Keys.ToList();
+    var asinMarket=Choice(l,"ASIN marketplace",18,202,153,"",33);
+    asinMarket.Items.AddRange(marketOrder.Select(m=>m+" · ASIN + SKU").ToArray());
+    asinMarket.SelectedIndex=marketOrder.IndexOf(activeMarket);
+    var ids=Input(l,"ASIN list",drafts.GetValueOrDefault(activeMarket,""),"ASIN [Tab] SKU, one pair per line",18,244,404,"",130,true);
+    var counter=L(l,"",18,376,403,26,9.2f,false,Slate);
+    void Count(){var a=SkuInput.Read(ids.Text);counter.Text=$"{a.ids.Count} unique     /     {a.duplicates} repeated     /     {a.bad.Count} invalid";counter.ForeColor=a.bad.Count>0?Rust:Slate;}
+    ids.TextChanged+=(_,_)=>Count();Count();
+    void KeepDraft()=>drafts[activeMarket]=ids.Text;
+    asinMarket.SelectedIndexChanged+=(_,_)=>{
+       if(loadingMarkets||asinMarket.SelectedIndex<0)return;
+       KeepDraft();activeMarket=marketOrder[asinMarket.SelectedIndex];ids.Text=drafts.GetValueOrDefault(activeMarket,"");
+    };
     markets.Click+=(_,_)=>{
-       var selected=p.Markets();
+       KeepDraft();var selected=p.Markets();
        if(selected.ContainsKey(p.C.Market))selected[p.C.Market]=zip.Text.Trim().ToUpperInvariant();
        using var pick=new MarketplacePicker(selected);
        if(pick.ShowDialog(this)!=DialogResult.OK)return;
@@ -40,15 +55,13 @@ sealed class EditProject:Form{
        if(p.PriorMarket=="")p.PriorMarket=p.C.Market;
        p.Marketplaces=pick.Value;
        if(!p.Marketplaces.ContainsKey(p.C.Market))p.C.Market=p.Marketplaces.Keys.First();
-       p.C.Zip=p.Marketplaces[p.C.Market];zip.Text=p.C.Zip;markets.Text=p.MarketLabel();
-       zipLabel.Text=p.C.Market+" postal code";
+       p.C.Zip=p.Marketplaces[p.C.Market];zip.Text=p.C.Zip;markets.Text=p.MarketLabel();zipLabel.Text=p.C.Market+" postal code";
+       foreach(string m in p.Marketplaces.Keys)if(!drafts.ContainsKey(m))drafts[m]="";
+       loadingMarkets=true;marketOrder=p.Marketplaces.Keys.ToList();asinMarket.Items.Clear();asinMarket.Items.AddRange(marketOrder.Select(m=>m+" · ASIN + SKU").ToArray());
+       if(!marketOrder.Contains(activeMarket))activeMarket=p.C.Market;
+       asinMarket.SelectedIndex=marketOrder.IndexOf(activeMarket);loadingMarkets=false;ids.Text=drafts[activeMarket];
        zip.PlaceholderText=p.C.Market switch{"UK"=>"SW1A 1AA","CA"=>"M5V 2T6",_=>"10001"};
     };
-    L(l,"ASIN + SKU",18,202,125,33,11,true);
-    var ids=Input(l,"ASIN list",SkuInput.Format(p),"ASIN [Tab] SKU, one pair per line",18,244,404,"",130,true);
-    var counter=L(l,"",18,376,403,26,9.2f,false,Slate);
-    void Count(){var a=SkuInput.Read(ids.Text);counter.Text=$"{a.ids.Count} unique     /     {a.duplicates} repeated     /     {a.bad.Count} invalid";counter.ForeColor=a.bad.Count>0?Rust:Slate;}
-    ids.TextChanged+=(_,_)=>Count();Count();
     void Append(string s){if(!string.IsNullOrWhiteSpace(s))ids.AppendText((ids.TextLength==0?"":"\r\n")+s.Trim());}
     Act(l,"Paste","paste",181,202,102,33,()=>{if(Clipboard.ContainsText())Append(Clipboard.GetText());});
     Act(l,"Import file","import",292,202,130,33,()=>{
@@ -90,14 +103,20 @@ sealed class EditProject:Form{
     Act(footer,"Save project","save",849,13,155,42,()=>Save(false),"primary");
     void Save(bool runNow){
        try{
-         var items=SkuInput.Read(ids.Text);p.Name=name.Text.Trim();p.C.Seller=seller.Text.Trim();p.C.Zip=zip.Text.Trim().ToUpperInvariant();if(p.Marketplaces.Count>0)p.Marketplaces[p.C.Market]=p.C.Zip;
+         KeepDraft();var items=SkuInput.Read(ids.Text);p.Name=name.Text.Trim();p.C.Seller=seller.Text.Trim();p.C.Zip=zip.Text.Trim().ToUpperInvariant();if(p.Marketplaces.Count>0)p.Marketplaces[p.C.Market]=p.C.Zip;
          if(p.Name==""||db.Projects.Any(x=>x.Id!=p.Id&&x.Name.Equals(p.Name,StringComparison.OrdinalIgnoreCase)))ErrorAt(name,"Choose a unique project name.");
          if(items.bad.Count>0)ErrorAt(ids,"Invalid ASINs: "+string.Join(", ",items.bad.Take(4)));
          if(!MarketplacePicker.Valid(p.C.Market,p.C.Zip))ErrorAt(zip,"Check the delivery postal code for "+p.C.Market+".");
-         if((runNow||Schedule.Enabled)&&items.ids.Count==0)ErrorAt(ids,"Add at least one ASIN to run.");
+         var lists=new Dictionary<string,MarketProducts>();
+         foreach(string m in p.Markets().Keys){
+            var parsed=SkuInput.Read(drafts.GetValueOrDefault(m,""));
+            if(parsed.bad.Count>0)throw new Exception(m+": Invalid ASIN/SKU entries: "+string.Join(", ",parsed.bad.Take(3)));
+            if((runNow||Schedule.Enabled)&&parsed.ids.Count==0)throw new Exception("Add at least one ASIN for "+m+" or deselect that marketplace.");
+            lists[m]=new(){Items=parsed.ids.ToArray(),Skus=parsed.skus};
+         }
          if(p.C.Sheet!=""&&db.Projects.Any(x=>x.Id!=p.Id&&x.C.Sheet!=""&&x.C.SheetId()==p.C.SheetId()))throw new Exception("Use a separate report sheet per project.");
          if(p.C.Sheet!=""&&db.Pc.Sheet!=""&&p.C.SheetId()==new Config{Sheet=db.Pc.Sheet}.SheetId())throw new Exception("The sync file cannot also be a report sheet.");
-         p.Items=items.ids.ToArray();p.C.Skus=items.skus;Schedule.Apply(p);p.ChangesOnly=changes.Checked;
+         p.MarketLists=lists;p.Items=lists.Values.SelectMany(v=>v.Items).Distinct().ToArray();p.C.Skus=new(lists[p.C.Market].Skus);Schedule.Apply(p);p.ChangesOnly=changes.Checked;
          p.Approvers=string.Join(",",Regex.Split(allow.Text.Trim(),@"[\s,]+").Where(t=>t!="").Distinct());
          if(p.Approvers!=""&&!Regex.IsMatch(p.Approvers,@"^\d+(,\d+)*$"))ErrorAt(allow,"Use numeric ClickUp member IDs.");
          if(isNew||p.Enabled!=source.Enabled||p.Zone!=source.Zone||p.Days!=source.Days||p.Times!=source.Times)p.Cursor=DateTime.UtcNow;

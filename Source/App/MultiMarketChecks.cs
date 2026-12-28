@@ -41,15 +41,27 @@ static class MultiMarketChecks {
        IEnumerable<Control> All(Control root)=>root.Controls.Cast<Control>().SelectMany(c=>new[]{c}.Concat(All(c)));
        editor.Show();await Task.Yield();
        Check(All(editor).Any(c=>c.AccessibleName=="Select project marketplaces"&&c.Text=="US / CA / UK"),"Project editor clearly lists the selected marketplaces");
+       var market=All(editor).OfType<ComboBox>().Single(c=>c.AccessibleName=="ASIN marketplace");
+       var ids=All(editor).OfType<TextBox>().Single(c=>c.AccessibleName=="ASIN list");
+       ids.Text="B000000001\tUS-001";market.SelectedIndex=1;ids.Text="B000000001\tCA-001";
+       market.SelectedIndex=2;ids.Text="B000000002\tUK-002";market.SelectedIndex=0;
+       Check(ids.Text.Contains("US-001")&&!ids.Text.Contains("CA-001"),"Switching ASIN marketplaces retains separate list drafts");
        Program.Capture(editor,"multi-market-project");
        All(editor).OfType<Button>().Single(b=>b.Text=="Save project").PerformClick();
-       Check(editor.DialogResult==DialogResult.OK&&editor.Value.Markets().Count==3,"Saving the project retains all marketplace selections");
+       Check(editor.DialogResult==DialogResult.OK&&editor.Value.MarketLists["CA"].Skus["B000000001"]=="CA-001"&&editor.Value.MarketLists["US"].Skus["B000000001"]=="US-001"&&editor.Value.MarketLists["UK"].Items.SequenceEqual(new[]{"B000000002"}),"Saving the project retains separate ASIN/SKU lists, including different SKUs for the same ASIN");
+       var saved=Vault.Decode(Vault.Encode(editor.Value));saved.Add(now,true);
+       Check(saved.Jobs.TakeLast(3).Select(j=>j.Items.Single()).SequenceEqual(new[]{"B000000001","B000000001","B000000002"})&&saved.Jobs[^2].Options.Skus["B000000001"]=="CA-001","Per-market lists survive sync and queue the correct ASINs and SKUs");
     }
     await Delivery(selected);
  }
  static async Task Delivery(Dictionary<string,string> selected){
     using var db=new Vault(Path.Combine(Home,"multi-market-delivery"));
     var p=new Project{Name="Multi market",Items=["B000000001","B000000002"],Marketplaces=new(selected)};
+    p.MarketLists=new(){
+       ["US"]=new(){Items=["B000000001","B000000002"],Skus=new(){{"B000000001","US-001"}}},
+       ["CA"]=new(){Items=["B000000001"],Skus=new(){{"B000000001","00015-CA"}}},
+       ["UK"]=new(){Items=["B000000001"],Skus=new(){{"B000000001","UK-001"}}}
+    };
     p.C.Sheet=new string('M',30);p.C.Notify=true;p.C.SaveRuns=true;p.C.TaskId="mock-market-task";p.C.Protect("mock-market-token");
     p.Own(db.Pc.Id);db.Pc.For(p).Trust(p);db.SavePc();db.Save(p);
     var engine=new Engine(db){Probe=()=>Task.FromResult(true)};
@@ -60,13 +72,25 @@ static class MultiMarketChecks {
     var book=new Workbook();var previous=Api.Fake;Api.Fake=book.Call;
     try{
        p.Add(DateTime.UtcNow,true);db.Save(p);
-       for(int i=0;i<3;i++)await engine.Tick(true);
-       Check(p.Jobs.All(j=>j.State=="Done"&&j.SheetDelivered&&j.MessageDelivered)&&reads.Count==6,"All three market jobs complete and automatically deliver their full results");
-       Check(book.Messages.Count==3&&selected.Keys.All(m=>book.Messages.Count(s=>s.Contains("Amazon "+m))==1)&&book.Messages.All(s=>!s.Contains("B000000001")),"ClickUp sends one summary per market with no ASIN details");
+       for(int i=0;i<2;i++)await engine.Tick(true);
+       Check(book.Messages.Count==0&&p.Jobs.Take(2).All(j=>j.SheetDelivered),"Sheets save during scanning while the combined ClickUp summary waits for every market");
+       await engine.Tick(true);
+       Check(p.Jobs.All(j=>j.State=="Done"&&j.SheetDelivered&&j.MessageDelivered)&&reads.Count==4&&p.Jobs[1].Results.Single().Val("SKU")=="00015-CA","All market jobs scan their own lists and automatically deliver full results");
+       Check(book.Messages.Count==1&&selected.Keys.All(m=>book.Messages[0].Contains("Amazon "+m))&&book.Messages[0].Contains("Checked: 4")&&!book.Messages[0].Contains("B000000001"),"ClickUp sends one combined summary with aggregate and per-market counts and no ASIN details");
+       Check(p.Jobs.Select(j=>j.BatchId).Distinct().Count()==1&&Vault.Decode(Vault.Encode(p)).Jobs.All(j=>j.BatchId==p.Jobs[0].BatchId),"Combined report grouping survives restart and sync");
        Check(book.Titles.Length==9&&book.Number("PDP analyser - Latest",1,6)==19.5&&book.Number("PDP analyser - Latest - CA",1,6)==29.5&&book.Number("PDP analyser - Latest - UK",1,6)==15.5,"The same ASIN keeps independent prices in separate Latest tabs");
        Check(book.Titles.Contains("ZonHack - Run history - CA")&&book.Titles.Contains("PDP analyser - History - UK")&&p.Jobs.Select(j=>j.SheetLink).Distinct().Count()==3,"Date history, per-run history and summary links point to each marketplace");
-       var ca=p.Jobs[1];p.PrepareDelivery(ca);await engine.Outbox(p);
-       Check(book.Number("PDP analyser - Latest",1,6)==19.5&&book.Messages.Count==4&&book.Messages.Last().Contains("Amazon CA"),"Resending a selected market preserves its destination and other markets");
+       await engine.Outbox(p);Check(book.Messages.Count==1,"Later delivery polling does not duplicate a successful combined summary");
+       var ca=p.Jobs[1];p.PrepareDelivery(ca);book.FailClickUp=true;await engine.Outbox(p);int writes=book.Writes;
+       Check(p.Jobs.All(j=>j.SheetDelivered&&j.NeedsMessage)&&book.Messages.Count==1,"A failed combined message stays pending across the whole batch after Sheets save");
+       book.FailClickUp=false;await engine.Outbox(p);
+       Check(book.Writes==writes&&book.Number("PDP analyser - Latest",1,6)==19.5&&book.Messages.Count==2&&p.Jobs.All(j=>j.MessageDelivered&&!j.NeedsMessage),"Combined ClickUp retry sends once without rewriting successful Sheet reports");
+       p.PrepareDelivery(ca);engine.TestDeliverSheet=(job,c)=>c.Market=="CA"?throw new Exception("Mock CA Sheet failure"):Task.FromResult(job.SheetLink);
+       await engine.Outbox(p);
+       Check(ca.NeedsSheet&&book.Messages.Count==3&&book.Messages.Last().Contains("Google Sheet update pending"),"One market Sheet failure is identified in the combined summary without blocking ClickUp");
+       engine.TestDeliverSheet=(job,c)=>Task.FromResult(job.SheetLink);await engine.Outbox(p);
+       Check(!ca.NeedsSheet&&book.Messages.Count==3,"A later Sheet-only retry does not repeat the combined notification");
+       File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"combined-report-example.txt"),book.Messages[0]);
        Check(p.Jobs.Select(j=>j.CsvPath(p.Id)).Distinct().Count()==3&&p.Jobs.All(j=>File.Exists(j.CsvPath(p.Id))),"Each marketplace keeps a separate local CSV file");
     }finally{Api.Fake=previous;}
  }
@@ -74,13 +98,16 @@ static class MultiMarketChecks {
     readonly Dictionary<int,JsonObject> sheets=new();
     readonly Dictionary<(int,int,int),JsonNode> cells=new();
     public List<string> Messages=new();
+    public bool FailClickUp;
+    public int Writes;
     public string[] Titles=>sheets.Values.Select(v=>v.Val("title")).ToArray();
     static JsonNode N(object value)=>JsonSerializer.SerializeToNode(value);
     JsonNode Value(int id,int row,int col)=>cells.GetValueOrDefault((id,row,col))?["userEnteredValue"] is JsonNode v?(v["numberValue"]??v["stringValue"])?.DeepClone()??JsonValue.Create(""):JsonValue.Create("");
     public double Number(string title,int row,int col)=>double.Parse(Value(sheets.Single(s=>s.Value.Val("title")==title).Key,row,col).ToString(),CultureInfo.InvariantCulture);
     public JsonNode Call(string url,string token,object body){
-       if(url.StartsWith("https://api.clickup.com/")){if(body!=null)Messages.Add(N(body)["comment_text"].ToString());return new JsonObject();}
+       if(url.StartsWith("https://api.clickup.com/")){if(FailClickUp)throw new Exception("Mock ClickUp failure");if(body!=null)Messages.Add(N(body)["comment_text"].ToString());return new JsonObject();}
        if(url.EndsWith(":batchUpdate")){
+          Writes++;
           foreach(var op in N(body)["requests"].AsArray()){
              if(op["addSheet"]?["properties"] is JsonObject prop)sheets[(int)prop["sheetId"]]=(JsonObject)prop.DeepClone();
              if(op["updateCells"] is JsonNode update){

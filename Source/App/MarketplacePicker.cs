@@ -23,7 +23,7 @@ sealed class MarketplacePicker:Form {
        var postal=Input(card,market+" postal code",current.GetValueOrDefault(market,defaults[i]),defaults[i],310,y,226,"pin");
        postal.Enabled=check.Checked;check.CheckedChanged+=(_,_)=>postal.Enabled=check.Checked;Postcodes[market]=postal;
     }
-    L(card,"One ASIN list and schedule apply to every selected market.\nEach market gets its own run and report tabs in the same Sheet.",20,299,515,43,9.2f,false,Slate);
+    L(card,"Set separate ASIN/SKU lists in the project editor.\nAll markets finish before one combined ClickUp summary is sent.",20,299,515,43,9.2f,false,Slate);
     var error=L(this,"",20,374,550,28,9.3f,true,Rust);
     CancelButton=Act(this,"Cancel","",281,412,112,37,()=>DialogResult=DialogResult.Cancel);
     Act(this,"Apply markets","save",405,412,169,37,()=>{

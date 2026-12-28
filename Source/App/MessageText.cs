@@ -4,10 +4,10 @@ static class MessageText {
  public const string DefaultApproval="ZonHack PDP Analyser • Run approval\nProject: {project}\nMarketplace: Amazon {marketplace}\nScheduled: {scheduled_time}\nReason: {reason}\nRemaining: {remaining} ASINs\nOnline now. Start this run?\n\n{approval_commands}";
  public static readonly string[] Tokens=["project","marketplace","date","time","scheduled_time","run_id","total_asins","checked","remaining","winning","not_winning","no_buy_box","check_count","seller","sheet_url","summary","changes","reason","approval_commands"];
  public static string Commands(Job job)=>$"Reply with one command:\nRUN {job.Code}\nSKIP {job.Code}\nDELAY {job.Code} 30\nDelay is in minutes. No reply keeps the run on hold.";
- static string Expand(string template,Config c,List<JsonObject> rows,string link,string changes,Project p,Job j){
+ static string Expand(string template,Config c,List<JsonObject> rows,string link,string changes,Project p,Job j,string summaryOverride=null){
     var zone=p==null?TimeZoneInfo.Local:TimeZoneInfo.FindSystemTimeZoneById(p.Zone);
     var at=TimeZoneInfo.ConvertTimeFromUtc(j?.Due??DateTime.UtcNow,zone);
-    var summary=rows.Count==0?"No results yet.":Api.Summary(c,rows,link);
+    var summary=summaryOverride??(rows.Count==0?"No results yet.":Api.Summary(c,rows,link));
     int Count(string state)=>rows.Count(r=>r.Val("Buy Box")==state);
     var fields=new Dictionary<string,string>{
        ["project"]=p?.Name??c.Brand,["marketplace"]=c.Market,["date"]=at.ToString("yyyy-MM-dd"),["time"]=at.ToString("HH:mm"),
@@ -21,6 +21,22 @@ static class MessageText {
  public static string Completion(Config c,List<JsonObject> rows,string link,string changes="",Project p=null,Job j=null){
     if(string.IsNullOrWhiteSpace(c.ReportTemplate))return Api.Summary(c,rows,link);
     return Expand(c.ReportTemplate,c,rows,link,changes,p,j);
+ }
+ public static string Combined(Config c,List<Job> jobs,Project p){
+    var rows=jobs.SelectMany(j=>j.Results).ToList();
+    var cfg=c.Clone();cfg.Brand=p.Name;cfg.Market=string.Join(" / ",jobs.Select(j=>j.Options.Market).Distinct());
+    string summary=Api.Summary(cfg,rows,"")+"\n\nMARKETPLACE SUMMARY";
+    foreach(var j in jobs){
+       summary+="\n\nAmazon "+j.Options.Market+" • "+j.State+"\n"+Api.Counts(j.Results);
+       if(j.State=="Skipped")summary+="\n"+j.Reason;
+       if(j.SheetLink!="")summary+="\nReport: "+j.SheetLink;
+       if(j.NeedsSheet)summary+="\nGoogle Sheet update pending; results saved locally.";
+    }
+    if(string.IsNullOrWhiteSpace(c.ReportTemplate))return summary;
+    var combined=new Job{Code=jobs[0].Code,Due=jobs[0].Due,Items=jobs.SelectMany(j=>j.Items).ToArray()};
+    string links=string.Join("\n",jobs.Where(j=>j.SheetLink!="").Select(j=>"Amazon "+j.Options.Market+": "+j.SheetLink));
+    string changes=string.Join("\n\n",jobs.Where(j=>j.Alerts!="").Select(j=>"Amazon "+j.Options.Market+"\n"+j.Alerts.Trim()));
+    return Expand(c.ReportTemplate,cfg,rows,links,changes,p,combined,summary);
  }
  public static string Approval(Project p,Job j,Config c){
     c=c.Clone();c.Market=j.Options?.Market??c.Market;
