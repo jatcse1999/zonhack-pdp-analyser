@@ -133,7 +133,7 @@ sealed class Engine {
             await AccessCheck();
             if(Pause){j.State="Paused";j.Reason="Paused by operator";break;}
             string asin=j.Items[j.Results.Count];
-            Status(p.Name+"   •   "+asin+"   •   "+(j.Results.Count+1)+" / "+j.Items.Length);
+            Status(p.Name+"   •   Amazon "+cfg.Market+"   •   "+asin+"   •   "+(j.Results.Count+1)+" / "+j.Items.Length);
             if(!mock&&!System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable()||j.Results.Count%5==0&&!await Probe()){
                 Online=false;j.Wait("Network lost during run");break;
             }

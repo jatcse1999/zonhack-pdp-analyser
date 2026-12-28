@@ -27,6 +27,7 @@ public class Config {
  }
  public string Brand{get;set;}="";
  public string Market{get;set;}="US";
+ public string ReportMarket{get;set;}="";
  public string Host()=>Market switch{"CA"=>"amazon.ca","UK"=>"amazon.co.uk",_=>"amazon.com"};
  public string Sheet{get;set;}="";
  public string Seller{get;set;}="";

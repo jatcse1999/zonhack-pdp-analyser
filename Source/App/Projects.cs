@@ -57,6 +57,11 @@ sealed class Project {
  }
 
  public Config C{get;set;}=new();
+ public Dictionary<string,string> Marketplaces{get;set;}=new();
+ public string LegacyReportMarket{get;set;}="";
+ public string PriorMarket{get;set;}="";
+ public Dictionary<string,string> Markets()=>Marketplaces.Count==0?new(){{C.Market,C.Zip}}:new(Marketplaces);
+ public string MarketLabel()=>string.Join(" / ",Markets().Keys);
  public string Logo{get;set;}="";
  public string[] Items{get;set;}=[];
  public string Zone{get;set;}="Bangladesh Standard Time";
@@ -121,11 +126,24 @@ sealed class Project {
     return next==default?"Check schedule":next.ToLocalTime().ToString("dd MMM  HH:mm");
  }
  public Job Add(DateTime due,bool manual=false,string reason=""){
+    foreach(var (market,zip) in Markets())if(!MarketplacePicker.Valid(market,zip))throw new Exception("Check the delivery postal code for "+market+".");
+    Job first=null;
+    foreach(var (market,zip) in Markets()){
+       var job=AddMarket(due,market,zip,manual,reason);
+       first??=job;
+    }
+    return first??throw new Exception("Select at least one marketplace.");
+ }
+ public Job AddMarket(DateTime due,string market,string zip,bool manual=false,string reason="",string reportMarket=null){
     if(Deleted)throw new Exception("This project was deleted.");
+    if(!MarketplacePicker.Valid(market,zip))throw new Exception("Check the delivery postal code for "+market+".");
+    if(LegacyReportMarket=="")LegacyReportMarket=C.Market;
     var job=new Job{Due=due,Ready=due,Manual=manual,Items=Items.ToArray(),Options=C.Clone(),Title=Name};
+    job.Options.Market=market;job.Options.Zip=zip;
+    job.Options.ReportMarket=reportMarket??(market==LegacyReportMarket?"":market);
     job.Options.Brand=Name;job.Options.Key="";job.Options.Encrypted="";
     if(reason!="")job.Wait(reason);
-    Jobs.Add(job);Log($"{job.Code}   {job.State}   {reason}");return job;
+    Jobs.Add(job);Log($"{job.Code}   Amazon {market}   {job.State}   {reason}");return job;
  }
  public void PrepareDelivery(Job job){
     if(Deleted||job.State!="Done"||job.Results.Count==0||!Jobs.Contains(job))throw new Exception("Choose a completed run with saved results.");
@@ -154,7 +172,9 @@ sealed class Project {
  public void Changes(Job j,JsonObject d){
     if(d.Val("Check Notes").Contains("CAPTCHA"))return;
     string asin=d.Val("ASIN");
-    if(!Prior.TryGetValue(asin,out var old))Prior[asin]=old=new();
+    if(PriorMarket=="")PriorMarket=C.Market;
+    string priorKey=j.Options.Market==PriorMarket?asin:j.Options.Market+":"+asin;
+    if(!Prior.TryGetValue(priorKey,out var old))Prior[priorKey]=old=new();
     Compare(d,old.GetValueOrDefault("PDP Title",""),old.GetValueOrDefault("_image",""));
     foreach(string key in ChangeFields){
        bool on=key=="_image"?j.Options.Has("Main Image Change Status"):j.Options.Has(key)||key=="PDP Title"&&j.Options.Has("Title Change Status");

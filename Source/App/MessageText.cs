@@ -1,7 +1,7 @@
 namespace PDP;
 static class MessageText {
  public const string DefaultReport="{summary}";
- public const string DefaultApproval="ZonHack PDP Analyser • Run approval\nProject: {project}\nScheduled: {scheduled_time}\nReason: {reason}\nRemaining: {remaining} ASINs\nOnline now. Start this run?\n\n{approval_commands}";
+ public const string DefaultApproval="ZonHack PDP Analyser • Run approval\nProject: {project}\nMarketplace: Amazon {marketplace}\nScheduled: {scheduled_time}\nReason: {reason}\nRemaining: {remaining} ASINs\nOnline now. Start this run?\n\n{approval_commands}";
  public static readonly string[] Tokens=["project","marketplace","date","time","scheduled_time","run_id","total_asins","checked","remaining","winning","not_winning","no_buy_box","check_count","seller","sheet_url","summary","changes","reason","approval_commands"];
  public static string Commands(Job job)=>$"Reply with one command:\nRUN {job.Code}\nSKIP {job.Code}\nDELAY {job.Code} 30\nDelay is in minutes. No reply keeps the run on hold.";
  static string Expand(string template,Config c,List<JsonObject> rows,string link,string changes,Project p,Job j){
@@ -23,6 +23,7 @@ static class MessageText {
     return Expand(c.ReportTemplate,c,rows,link,changes,p,j);
  }
  public static string Approval(Project p,Job j,Config c){
+    c=c.Clone();c.Market=j.Options?.Market??c.Market;
     string template=string.IsNullOrWhiteSpace(c.ApprovalTemplate)?DefaultApproval:c.ApprovalTemplate;
     string text=Expand(template,c,j.Results,j.SheetLink,j.Alerts,p,j);
     if(!template.Contains("{approval_commands}"))text+="\n\n"+Commands(j);

@@ -27,12 +27,23 @@ sealed class EditProject:Form{
     Caption(l,"Project name",19,55,190);Caption(l,"Seller names",226,55,193);
     var name=Input(l,"Project name",isNew?"":p.Name,"Brand or client",18,79,196,"brief");name.MaxLength=60;
     var seller=Input(l,"Target seller names",p.C.Seller,"Comma separated",225,79,197,"user");
-    Caption(l,"Marketplace",19,126,190);Caption(l,"ZIP / postal code",226,126,189);
-    var market=Choice(l,"Marketplace",18,149,196,"globe");
-    market.Items.AddRange(["US","CA","UK"]);market.SelectedItem=p.C.Market;
+    Caption(l,"Marketplaces",19,126,190);var zipLabel=Caption(l,p.C.Market+" postal code",226,126,196);
     var zip=Input(l,"Postal code",p.C.Zip,"10001",225,149,197,"pin");
-    void PostalHint(){zip.PlaceholderText=market.Text switch{"UK"=>"SW1A 1AA","CA"=>"M5V 2T6",_=>"10001"};}
-    PostalHint();market.SelectedIndexChanged+=(_,_)=>{PostalHint();zip.Text=market.Text==p.C.Market?p.C.Zip:"";};
+    var markets=Act(l,p.MarketLabel(),"globe",18,149,196,40,()=>{});
+    markets.AccessibleName="Select project marketplaces";
+    markets.Click+=(_,_)=>{
+       var selected=p.Markets();
+       if(selected.ContainsKey(p.C.Market))selected[p.C.Market]=zip.Text.Trim().ToUpperInvariant();
+       using var pick=new MarketplacePicker(selected);
+       if(pick.ShowDialog(this)!=DialogResult.OK)return;
+       if(p.LegacyReportMarket=="")p.LegacyReportMarket=p.C.Market;
+       if(p.PriorMarket=="")p.PriorMarket=p.C.Market;
+       p.Marketplaces=pick.Value;
+       if(!p.Marketplaces.ContainsKey(p.C.Market))p.C.Market=p.Marketplaces.Keys.First();
+       p.C.Zip=p.Marketplaces[p.C.Market];zip.Text=p.C.Zip;markets.Text=p.MarketLabel();
+       zipLabel.Text=p.C.Market+" postal code";
+       zip.PlaceholderText=p.C.Market switch{"UK"=>"SW1A 1AA","CA"=>"M5V 2T6",_=>"10001"};
+    };
     L(l,"ASIN + SKU",18,202,125,33,11,true);
     var ids=Input(l,"ASIN list",SkuInput.Format(p),"ASIN [Tab] SKU, one pair per line",18,244,404,"",130,true);
     var counter=L(l,"",18,376,403,26,9.2f,false,Slate);
@@ -79,10 +90,10 @@ sealed class EditProject:Form{
     Act(footer,"Save project","save",849,13,155,42,()=>Save(false),"primary");
     void Save(bool runNow){
        try{
-         var items=SkuInput.Read(ids.Text);p.Name=name.Text.Trim();p.C.Seller=seller.Text.Trim();p.C.Zip=zip.Text.Trim().ToUpperInvariant();p.C.Market=market.Text;
+         var items=SkuInput.Read(ids.Text);p.Name=name.Text.Trim();p.C.Seller=seller.Text.Trim();p.C.Zip=zip.Text.Trim().ToUpperInvariant();if(p.Marketplaces.Count>0)p.Marketplaces[p.C.Market]=p.C.Zip;
          if(p.Name==""||db.Projects.Any(x=>x.Id!=p.Id&&x.Name.Equals(p.Name,StringComparison.OrdinalIgnoreCase)))ErrorAt(name,"Choose a unique project name.");
          if(items.bad.Count>0)ErrorAt(ids,"Invalid ASINs: "+string.Join(", ",items.bad.Take(4)));
-         if(!Regex.IsMatch(p.C.Zip,p.C.Market=="US"?@"^\d{5}$":p.C.Market=="UK"?@"^[A-Z]{1,2}\d[A-Z\d]? ?\d[A-Z]{2}$":@"^[A-Z]\d[A-Z] ?\d[A-Z]\d$"))ErrorAt(zip,"Check the delivery postal code for "+p.C.Market+".");
+         if(!MarketplacePicker.Valid(p.C.Market,p.C.Zip))ErrorAt(zip,"Check the delivery postal code for "+p.C.Market+".");
          if((runNow||Schedule.Enabled)&&items.ids.Count==0)ErrorAt(ids,"Add at least one ASIN to run.");
          if(p.C.Sheet!=""&&db.Projects.Any(x=>x.Id!=p.Id&&x.C.Sheet!=""&&x.C.SheetId()==p.C.SheetId()))throw new Exception("Use a separate report sheet per project.");
          if(p.C.Sheet!=""&&db.Pc.Sheet!=""&&p.C.SheetId()==new Config{Sheet=db.Pc.Sheet}.SheetId())throw new Exception("The sync file cannot also be a report sheet.");
@@ -90,7 +101,7 @@ sealed class EditProject:Form{
          p.Approvers=string.Join(",",Regex.Split(allow.Text.Trim(),@"[\s,]+").Where(t=>t!="").Distinct());
          if(p.Approvers!=""&&!Regex.IsMatch(p.Approvers,@"^\d+(,\d+)*$"))ErrorAt(allow,"Use numeric ClickUp member IDs.");
          if(isNew||p.Enabled!=source.Enabled||p.Zone!=source.Zone||p.Days!=source.Days||p.Times!=source.Times)p.Cursor=DateTime.UtcNow;
-         if(source.C.Market!=p.C.Market)p.Prior.Clear();
+         foreach(var (m,z) in p.Markets())if(!MarketplacePicker.Valid(m,z))throw new Exception("Check the delivery postal code for "+m+".");
          foreach(var job in p.Jobs.Where(x=>x.State=="Awaiting"))if(p.C.TaskId!=source.C.TaskId||source.Approvers!=p.Approvers)job.Wait("Approval settings changed");
          RunAfterSave=runNow;DialogResult=DialogResult.OK;
        }catch(Exception ex){error.Text=Err(ex);}

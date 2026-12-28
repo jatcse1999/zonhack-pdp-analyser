@@ -1,9 +1,9 @@
 namespace PDP;
 partial class Sheets {
- const string ArchiveName="ZonHack - Run history";
+ internal string ArchiveName=>"ZonHack - Run history"+(cfg.ReportMarket==""?"":" - "+cfg.ReportMarket);
  const string ArchiveTag="ZonHack 4.1 / Per-run history / Do not edit the run code";
  static string[] ArchiveKeys=>["Run code","Due (BDT)",..Fields];
- static string ArchiveRange(string s)=>Escape("'"+ArchiveName+"'!"+s);
+ string ArchiveRange(string s)=>Escape("'"+ArchiveName+"'!"+s);
  public async Task Archive(Job job){
     if(job.Results.Count==0)return;
     var props=(await Call("?fields=sheets(properties(sheetId,title,gridProperties(rowCount,columnCount)))"))["sheets"].AsArray().Select(x=>x["properties"]).ToArray();

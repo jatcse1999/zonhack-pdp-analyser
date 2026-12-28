@@ -256,12 +256,12 @@ sealed class Dashboard:Form {
        string outcome=recent==null?"—":recent.Results.Count+" / "+recent.Results.Count(d=>d.Val("Buy Box")=="CHECK")+" check";
        var open=p.Jobs.LastOrDefault(j=>!j.Finished);
        string state=p.Trouble!=""?p.Trouble:open?.State??(p.Jobs.Any(j=>j.NeedsSheet||j.NeedsMessage)?"Pending sync":p.Items.Length==0?"Add ASINs":!engine.Trusted(p)?"Review settings":"Ready");
-       Add(p,null,p.Name,p.C.Market,p.Items.Length.ToString(),p.PlanText(),p.Next(),outcome,engine.Owner(p)?"Primary":db.Pc.For(p).Backup?"Backup":"Viewer",state);
+       Add(p,null,p.Name,p.MarketLabel(),p.Items.Length.ToString(),p.PlanText(),p.Next(),outcome,engine.Owner(p)?"Primary":db.Pc.For(p).Backup?"Backup":"Viewer",state);
     }else if(screen==3){
        foreach(var entry in db.Projects.SelectMany(p=>p.Events.Select(e=>(p,e))).OrderByDescending(a=>a.e))Add(entry.p,null,entry.p.Name,entry.e);
     }else{
        foreach(var pair in db.Projects.SelectMany(p=>p.Jobs.Select(j=>(p,j))).Where(t=>screen==2||!t.j.Finished||t.j.NeedsSheet||t.j.NeedsMessage).OrderByDescending(t=>t.j.Due)){
-           var j=pair.j;Add(pair.p,j,pair.p.Name,j.Due.ToLocalTime().ToString("dd MMM yy HH:mm"),j.Code,j.State,j.Results.Count+" / "+j.Items.Length,j.State=="Done"?j.DeliveryStatus()+(j.Log!=""?"  |  "+j.Log:""):j.Log!=""?j.Log:j.State=="Delayed"?"Until "+j.Ready.ToLocalTime():j.Reason!=""?j.Reason:j.Manual?"Manual":"Scheduled");
+           var j=pair.j;Add(pair.p,j,pair.p.Name+" · "+j.Options.Market,j.Due.ToLocalTime().ToString("dd MMM yy HH:mm"),j.Code,j.State,j.Results.Count+" / "+j.Items.Length,j.State=="Done"?j.DeliveryStatus()+(j.Log!=""?"  |  "+j.Log:""):j.Log!=""?j.Log:j.State=="Delayed"?"Until "+j.Ready.ToLocalTime():j.Reason!=""?j.Reason:j.Manual?"Manual":"Scheduled");
        }
     }
     if(table.RowCount>0)table.CurrentCell=table.Rows[active].Cells[0];
@@ -415,14 +415,14 @@ sealed class Dashboard:Form {
  void Again(){
     var p=Selected;var prev=SelectedJob;
     if(prev==null||prev.State!="Done"||!p.CanQueue()||!engine.Owner(p)||!engine.Trusted(p))return;
-    var j=p.Add(DateTime.UtcNow,true);j.Items=prev.Items.ToArray();
+    var j=p.AddMarket(DateTime.UtcNow,prev.Options.Market,prev.Options.Zip,true,reportMarket:prev.Options.ReportMarket);j.Items=prev.Items.ToArray();
     p.Log("Repeated ASIN list from "+prev.Code+" as "+j.Code);
     db.Save(p);Change(1);_=Tick(true);
  }
  void Retry(){
     var p=Selected;if(!engine.Trusted(p)||!p.CanQueue()){Notice("Resolve outstanding runs or review project settings first.");return;}
     var list=Latest().Results.Where(r=>r.Val("Buy Box")=="CHECK").Select(r=>r.Val("ASIN")).ToArray();
-    p.Add(DateTime.UtcNow,true).Items=list;db.Save(p);Change(1);_=Tick(true);
+    var previous=Latest();p.AddMarket(DateTime.UtcNow,previous.Options.Market,previous.Options.Zip,true,reportMarket:previous.Options.ReportMarket).Items=list;db.Save(p);Change(1);_=Tick(true);
  }
  async Task Amazon(){
     editing=true;try{var p=Selected;using var rd=new Reader(p.C);await rd.Start(true);await rd.Manual(p.Items[0]);}catch(Exception e){Notice(Err(e));}finally{editing=false;}

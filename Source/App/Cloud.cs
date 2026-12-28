@@ -120,12 +120,13 @@ static class Api {
 partial class Sheets(Config cfg) {
  public const string Marker="Managed by PDP analyser v1. One row per ASIN in Latest and per date and ASIN in History.";
  public static readonly string[] Tabs={"PDP analyser - Latest","PDP analyser - History"};
+ internal string[] ReportTabs=>Tabs.Select(t=>t+(cfg.ReportMarket==""?"":" - "+cfg.ReportMarket)).ToArray();
  readonly string url="https://sheets.googleapis.com/v4/spreadsheets/"+cfg.SheetId();
  string auth="";DateTime expiry=DateTime.MinValue;
  readonly int[] ids=new int[2],sizes=new int[2];
  public string Link=>cfg.Link()+"#gid="+ids[0];
  static string Escape(string v)=>Uri.EscapeDataString(v);
- static string Range(int t,string range)=>Escape("'"+Tabs[t]+"'!"+range);
+ string Range(int t,string range)=>Escape("'"+ReportTabs[t]+"'!"+range);
  async Task<JsonNode> Call(string endpoint,object post=null){
     if(DateTime.UtcNow>=expiry){auth=await Api.Authenticate(cfg);expiry=DateTime.UtcNow.AddMinutes(50);}
     return await Api.Request(url+endpoint,auth,post);
@@ -159,14 +160,14 @@ partial class Sheets(Config cfg) {
     var used=tabs.Select(x=>(int)x["sheetId"]).ToHashSet();
     var req=new List<object>();
     for(int t=0;t<2;t++){
-        var tab=tabs.FirstOrDefault(x=>x["title"].ToString()==Tabs[t]);
+        var tab=tabs.FirstOrDefault(x=>x["title"].ToString()==ReportTabs[t]);
         if(tab!=null){
            ids[t]=(int)tab["sheetId"];sizes[t]=(int)tab["gridProperties"]["rowCount"];
            var response=await Call("?ranges="+Range(t,(tab["gridProperties"]["columnCount"]?.GetValue<int>()??Fields.Length)<Fields.Length?"A1:AM1":"A1:AN1")+"&fields=sheets(data(rowData(values(formattedValue,note))))");
            var cells=response["sheets"]?[0]?["data"]?[0]?["rowData"]?.AsArray().FirstOrDefault()?["values"]?.AsArray();
            bool legacy=cells?.Count==Fields.Length-1&&cells.Select(c=>c["formattedValue"]?.ToString()).SequenceEqual(Fields.Take(Fields.Length-1));
            if(cells==null||cells[0]["note"]?.ToString()!=Marker||!legacy&&!cells.Select(c=>c["formattedValue"]?.ToString()).SequenceEqual(Fields))
-              throw new Exception("Unrecognized tab "+Tabs[t]+". No changes. Choose a different sheet.");
+              throw new Exception("Unrecognized tab "+ReportTabs[t]+". No changes. Choose a different sheet.");
            if(legacy&&create){
               int columns=tab["gridProperties"]["columnCount"]?.GetValue<int>()??Fields.Length-1;
               if(columns<Fields.Length)req.Add(new{appendDimension=new{sheetId=ids[t],dimension="COLUMNS",length=Fields.Length-columns}});
@@ -174,7 +175,7 @@ partial class Sheets(Config cfg) {
            }
         }else if(create){
            int id=321778;while(!used.Add(id))id++;
-           ids[t]=id;sizes[t]=500;NewTab(req,id,Tabs[t]);
+           ids[t]=id;sizes[t]=500;NewTab(req,id,ReportTabs[t]);
         }
     }
     if(create)foreach(int id in ids){
@@ -200,7 +201,7 @@ partial class Sheets(Config cfg) {
         for(int j=1;j<data.Count;j++){
             var row=data[j].AsArray();if(row.Count<2||row[0].ToString()=="")continue;
             string key=row[0].ToString()+(t==1?"|"+row[1]:"");
-            if(!index[t].TryAdd(key,j+1))throw new Exception("Duplicate record in "+Tabs[t]+". Review the sheet.");
+            if(!index[t].TryAdd(key,j+1))throw new Exception("Duplicate record in "+ReportTabs[t]+". Review the sheet.");
         }
     }
     var existing=rows.Where(r=>index[0].ContainsKey(r.Val("ASIN"))).Select(r=>index[0][r.Val("ASIN")]).ToArray();
