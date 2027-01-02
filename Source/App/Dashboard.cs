@@ -209,7 +209,10 @@ sealed class Dashboard:Form {
  }
  static Label LabelOf(Control p,string t,float size,bool bold,Color col)=>L(p,t,0,0,1,1,size,bold,col);
  void RestoreWindow(){Show();WindowState=FormWindowState.Normal;Activate();}
- void Notice(string msg){status.Text=msg;tips.SetToolTip(status,msg);}
+ void Notice(string msg){
+    if(engine.Offline&&!msg.StartsWith("OFFLINE"))msg="OFFLINE • Runs off   |   "+msg;
+    status.Text=msg;status.ForeColor=engine.Offline?(db.Pc.Dark?Color.Orange:Rust):Secondary;tips.SetToolTip(status,msg);
+ }
  void PaintStatus(string text){
     if(IsDisposed)return;
     Notice(text);Render();
@@ -218,7 +221,7 @@ sealed class Dashboard:Form {
     }
  }
  async Task Tick(bool force=false){
-    if(!Program.Test)_=Program.UpdateFeed.Check();
+    if(!Program.Test&&!engine.Offline)_=Program.UpdateFeed.Check();
     if(editing||engine.Busy||installing||Program.Test)return;
     try{await engine.Tick(force);}catch(Exception e){Notice(Err(e));}
     finally{if(quitting&&!IsDisposed)Close();}
@@ -249,13 +252,13 @@ sealed class Dashboard:Form {
           SelectionBackColor=db.Pc.Dark?Color.FromArgb(30,82,89):Color.FromArgb(222,244,239),SelectionForeColor=LightInk};
        if(prev!=null?j?.Id==prev:chosen==p.Id)active=index;
        if(screen==0)row.Cells[3].ToolTipText=p.Times+" • "+p.Zone;
-       if(screen==0)row.Cells[7].Style.ForeColor=p.Trouble!=""?(db.Pc.Dark?Color.Salmon:Rust):Green;
+       if(screen==0)row.Cells[7].Style.ForeColor=p.Trouble!=""||engine.Offline?(db.Pc.Dark?Color.Salmon:Rust):Green;
     }
     if(screen==0)foreach(var p in db.Projects){
        var recent=p.Jobs.LastOrDefault(j=>j.State=="Done");
        string outcome=recent==null?"—":recent.Results.Count+" / "+recent.Results.Count(d=>d.Val("Buy Box")=="CHECK")+" check";
        var open=p.Jobs.LastOrDefault(j=>!j.Finished);
-       string state=p.Trouble!=""?p.Trouble:open?.State??(p.Jobs.Any(j=>j.NeedsSheet||j.NeedsMessage)?"Pending sync":p.Items.Length==0?"Add ASINs":!engine.Trusted(p)?"Review settings":"Ready");
+       string state=engine.Offline?"Offline • Runs off":p.Trouble!=""?p.Trouble:open?.State??(p.Jobs.Any(j=>j.NeedsSheet||j.NeedsMessage)?"Pending sync":p.Items.Length==0?"Add ASINs":!engine.Trusted(p)?"Review settings":"Ready");
        Add(p,null,p.Name,p.MarketLabel(),p.ProductCount().ToString(),p.PlanText(),p.Next(),outcome,engine.Owner(p)?"Primary":db.Pc.For(p).Backup?"Backup":"Viewer",state);
     }else if(screen==3){
        foreach(var entry in db.Projects.SelectMany(p=>p.Events.Select(e=>(p,e))).OrderByDescending(a=>a.e))Add(entry.p,null,entry.p.Name,entry.e);
@@ -288,13 +291,13 @@ sealed class Dashboard:Form {
     tips.SetToolTip(buttons["run"],"Run the current ASIN list once. Scheduled times stay the same.");
     bool ready=!engine.Busy&&!editing&&!installing;
     bool owner=p!=null&&engine.Owner(p);
-    foreach(var id in new[]{"pc","new","sync","all"})buttons[id].Enabled=Allowed(id)&&ready&&(id!="all"||db.Projects.Any(x=>engine.Owner(x)&&x.Items.Length>0&&engine.Trusted(x)&&x.CanQueue()));
+    foreach(var id in new[]{"pc","new","sync","all"})buttons[id].Enabled=Allowed(id)&&ready&&(!(id is "sync" or "all")||!engine.Offline)&&(id!="all"||db.Projects.Any(x=>engine.Owner(x)&&x.Items.Length>0&&engine.Trusted(x)&&x.CanQueue()));
     float x=13;
     foreach(Control c in commands.Controls)c.Visible=false;
     foreach(var id in actions){
        var b=buttons[id];int width=id switch{"deliver"=>132,"messages"=>116,"delete"=>91,"more"=>94,"clone"=>85,"versions"=>105,"run"=>105,"edit"=>78,"details"=>123,"sheet"=>108,"amazon"=>137,"reports"=>96,_=>141};
        Put(b,x,13,width,39);x+=width+8;b.Visible=true;
-       b.Enabled=Allowed(id)&&(id switch{
+       b.Enabled=Allowed(id)&&(!engine.Offline||!(id is "deliver" or "run" or "again" or "resume" or "ask" or "retry" or "amazon"))&&(id switch{
          "deliver"=>owner&&ready&&engine.Trusted(p)&&j?.State=="Done"&&j.Results.Count>0,
          "delete"=>p!=null&&ready&&!p.Running,"messages"=>p!=null&&ready&&!p.Deleted,"more"=>ready,
          "reports"=>true,"logs"=>p!=null,"details" or "csv"=>Latest()!=null,"sheet"=>p?.C.Sheet.Length>0,
@@ -355,6 +358,7 @@ sealed class Dashboard:Form {
     _=Tick(true);
  }
  void Deliver(){
+    if(engine.Offline){Notice(Engine.OfflineMessage);return;}
     var p=Selected;var j=SelectedJob;
     if(!Allowed("deliver")||p==null||j==null||engine.Busy||editing||!engine.Owner(p))return;
     p.PrepareDelivery(j);db.Save(p);Render();Notice("Sending saved results. ASINs will not be scanned again.");_=Tick(true);
@@ -367,10 +371,10 @@ sealed class Dashboard:Form {
        var item=menu.Items.Add(title);item.Enabled=enabled&&Allowed(permission);
        item.Click+=async(_,_)=>{try{if(!Allowed(permission))return;if(auth!=null)await auth.Call(new("me"));click();}catch(Exception e){Notice(Err(e));}};
     }
-    Item("Amazon setup","amazon",()=>_=Amazon(),Selected?.Items.Length>0);
+    Item("Amazon setup","amazon",()=>_=Amazon(),!engine.Offline&&Selected?.Items.Length>0);
     Item("Open sheet","sheet",()=>Data.Open(Selected.C.Link()),Selected?.C.Sheet.Length>0);
     if(screen==2){
-       Item("Retry CHECK","retry",Retry,Selected!=null&&engine.Owner(Selected)&&engine.Trusted(Selected)&&!engine.Busy&&Latest()?.Results.Any(r=>r.Val("Buy Box")=="CHECK")==true);
+       Item("Retry CHECK","retry",Retry,Selected!=null&&!engine.Offline&&engine.Owner(Selected)&&engine.Trusted(Selected)&&!engine.Busy&&Latest()?.Results.Any(r=>r.Val("Buy Box")=="CHECK")==true);
        Item("Project log","logs",Log,Selected!=null);
     }
     Item("Reports folder","reports",()=>{var path=Path.Combine(Home,"Reports");Directory.CreateDirectory(path);Data.Open(path);});
@@ -384,7 +388,7 @@ sealed class Dashboard:Form {
     editing=true;
     try{
        var source=p??new Project();if(fresh)source.Own(db.Pc.Id);
-       using var f=new EditProject(db,source,p==null);
+       using var f=new EditProject(db,source,p==null,!engine.Offline);
        if(!fresh&&!engine.Owner(p))f.Text="Review backup settings • only credentials are saved locally";
        if(f.ShowDialog(this)!=DialogResult.OK)return;
        var v=f.Value;
@@ -403,16 +407,18 @@ sealed class Dashboard:Form {
  }
  void Clone()=>Edit(Selected.CloneProject(db.Pc.Id),true);
  void Queue(bool all){
+    if(engine.Offline){Notice(Engine.OfflineMessage);return;}
     foreach(var p in db.Projects.Where(p=>(all||p==Selected)&&engine.Owner(p)&&engine.Trusted(p)&&p.Items.Length>0)){
        if(!p.CanQueue()){Notice("An active or paused run exists.");continue;}
        p.Add(DateTime.UtcNow,true);db.Save(p);
     }
     Change(1);_=Tick(true);
  }
- void Resume(){var j=SelectedJob;j.State="Queued";j.Ready=DateTime.UtcNow;db.Save(Selected);_=Tick(true);}
+ void Resume(){if(engine.Offline){Notice(Engine.OfflineMessage);return;}var j=SelectedJob;j.State="Queued";j.Ready=DateTime.UtcNow;db.Save(Selected);_=Tick(true);}
  void Reissue(){var p=Selected;SelectedJob.Wait("New approval requested");db.Save(p);_=Tick(true);}
  void Skip(){var p=Selected;var j=SelectedJob;j.State="Skipped";j.Reason="Cancelled on this PC";p.Log(j.Code+" cancelled");db.Save(p);Render();}
  void Again(){
+    if(engine.Offline){Notice(Engine.OfflineMessage);return;}
     var p=Selected;var prev=SelectedJob;
     if(prev==null||prev.State!="Done"||!p.CanQueue()||!engine.Owner(p)||!engine.Trusted(p))return;
     var j=p.AddMarket(DateTime.UtcNow,prev.Options.Market,prev.Options.Zip,true,reportMarket:prev.Options.ReportMarket);j.Items=prev.Items.ToArray();j.Options.Skus=new(prev.Options.Skus);
@@ -420,6 +426,7 @@ sealed class Dashboard:Form {
     db.Save(p);Change(1);_=Tick(true);
  }
  void Retry(){
+    if(engine.Offline){Notice(Engine.OfflineMessage);return;}
     var p=Selected;if(!engine.Trusted(p)||!p.CanQueue()){Notice("Resolve outstanding runs or review project settings first.");return;}
     var list=Latest().Results.Where(r=>r.Val("Buy Box")=="CHECK").Select(r=>r.Val("ASIN")).ToArray();
     var previous=Latest();var retryJob=p.AddMarket(DateTime.UtcNow,previous.Options.Market,previous.Options.Zip,true,reportMarket:previous.Options.ReportMarket);retryJob.Items=list;retryJob.Options.Skus=new(previous.Options.Skus);db.Save(p);Change(1);_=Tick(true);

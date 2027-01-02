@@ -13,6 +13,7 @@ Windows x64, .NET Desktop Runtime 8 and Microsoft Edge WebView2 Runtime are requ
 - Separate projects with ASIN and optional SKU import, marketplaces and selected report columns
 - All 23 Amazon marketplaces, supplied postcode defaults, separate ASIN/SKU lists and one combined ClickUp summary
 - Multiple scheduled runs per day and manual runs
+- Offline run protection, per-ASIN internet checks and approval-based recovery
 - Local SQLite storage and Google Sheets project sync
 - Saved reports and history
 - ClickUp task comments and direct messages

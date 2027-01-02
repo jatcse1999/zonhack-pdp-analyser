@@ -7,7 +7,7 @@ sealed class EditProject:Form{
  readonly Label error;
  internal ScheduleEditor Schedule;
  public bool RunAfterSave;
- public EditProject(Vault db,Project source,bool isNew=false){
+ public EditProject(Vault db,Project source,bool isNew=false,bool canRun=true){
     Base(this,"ZonHack   /   "+(isNew?"New project":"Edit project"),1020,664);
     FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;StartPosition=FormStartPosition.CenterParent;
     Value=source.Copy();Value.Revision=source.Revision;Value.C=db.Pc.Credentials(source);
@@ -99,7 +99,7 @@ sealed class EditProject:Form{
     error=L(footer,"",18,4,539,59,9.5f,true,Rust);
     CancelButton=Act(footer,"Cancel","",570,13,104,42,()=>DialogResult=DialogResult.Cancel);
     var run=Act(footer,"Save and run","play",685,13,153,42,()=>Save(true),"soft");
-    run.Enabled=(isNew||source.Owner==db.Pc.Id)&&source.CanQueue();
+    run.Enabled=canRun&&(isNew||source.Owner==db.Pc.Id)&&source.CanQueue();
     Act(footer,"Save project","save",849,13,155,42,()=>Save(false),"primary");
     void Save(bool runNow){
        try{

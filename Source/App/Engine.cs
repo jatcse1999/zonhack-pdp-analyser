@@ -9,18 +9,31 @@ sealed class Engine {
     public DateTime Started=DateTime.UtcNow;
     DateTime nextSync,nextApproval,retry;
     bool probed;
+    public bool ConnectionChecked=>probed;
+    public bool Offline=>probed&&!Online;
+    public const string OfflineMessage="OFFLINE • Runs are off. Waiting for internet; interrupted runs need approval.";
     internal Func<string,Config,Task<JsonObject>> TestRead;
     internal Func<Job,Config,Task<string>> TestDeliverSheet;
     readonly Dictionary<string,DateTime> asked=new();
     public Func<Task<bool>> Probe=Internet;
     public Func<Task> AccessCheck=()=>Task.CompletedTask;
-    static readonly HttpClient network=new(new HttpClientHandler{AllowAutoRedirect=false}){Timeout=TimeSpan.FromSeconds(6)};
+    static readonly HttpClient network=new(new HttpClientHandler{AllowAutoRedirect=false}){Timeout=TimeSpan.FromSeconds(4)};
     static async Task<bool> Internet(){
         if(!System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable())return false;
-        foreach(var url in new[]{"https://www.google.com/generate_204","https://www.microsoft.com/"}){
-           try{using var r=await network.GetAsync(url,HttpCompletionOption.ResponseHeadersRead);if((int)r.StatusCode is >=200 and <400)return true;}catch{}
+        foreach(var target in new[]{(url:"https://www.google.com/generate_204",text:""),(url:"http://www.msftconnecttest.com/connecttest.txt",text:"Microsoft Connect Test")}){
+           try{
+              using var r=await network.GetAsync(target.url);
+              if(target.text==""&&r.StatusCode==System.Net.HttpStatusCode.NoContent)return true;
+              if(target.text!=""&&r.StatusCode==System.Net.HttpStatusCode.OK&&(await r.Content.ReadAsStringAsync()).Trim()==target.text)return true;
+           }catch{}
         }
         return false;
+    }
+    public async Task<bool> CheckInternet(){
+       try{Online=await Probe();}catch{Online=false;}
+       probed=true;
+       if(!Online)Drive.Status=PC.Connected?"Offline • pending":"Local only";
+       return Online;
     }
     public Engine(Vault db){
         DB=db;Drive=new(db);
@@ -57,18 +70,18 @@ sealed class Engine {
     public async Task Tick(bool force=false){
        if(Busy)return;Busy=true;
        try{
-          await AccessCheck();
-          bool prior=Online;
-          Online=await Probe();
+          bool prior=Online,known=probed;
+          await CheckInternet();
           var now=DateTime.UtcNow;
-          if(probed&&!prior&&Online){
+          if(known&&!prior&&Online){
              foreach(var p in DB.Projects.Where(Owner))if(p.Scan(now,Started,false))DB.Save(p);
           }
           probed=true;LastError="";Scan(now);
           if(!Online){
              Drive.Status=PC.Connected?"Offline • pending":"Local only";
-             Status("Offline. Scheduled starts are held for approval.");return;
+             Status(OfflineMessage);return;
           }
+          await AccessCheck();
           if(!prior)force=true;
           if(PC.Connected&&(force||now>=nextSync||DB.AllProjects.Any(p=>p.Dirty))){
               await Drive.Sync();nextSync=DateTime.UtcNow.AddSeconds(50);
@@ -126,20 +139,19 @@ sealed class Engine {
        var cfg=PC.Credentials(p,j.Options);
        Status(p.Name+"   •   Starting Amazon "+cfg.Market);
        try{
+         if(!await CheckInternet())throw new IOException("Internet unavailable before opening Amazon.");
          bool mock=Program.Test&&TestRead!=null;
          using var rd=mock?null:new Reader(cfg);if(!mock){await rd.Start();await rd.Location(cfg.Zip);}
          DateTime sent=DateTime.UtcNow;
          while(j.Results.Count<j.Items.Length){
-            await AccessCheck();
             if(Pause){j.State="Paused";j.Reason="Paused by operator";break;}
+            if(!await CheckInternet()){j.Wait("Network lost during run");Scan(DateTime.UtcNow);break;}
+            await AccessCheck();
             string asin=j.Items[j.Results.Count];
             Status(p.Name+"   •   Amazon "+cfg.Market+"   •   "+asin+"   •   "+(j.Results.Count+1)+" / "+j.Items.Length);
-            if(!mock&&!System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable()||j.Results.Count%5==0&&!await Probe()){
-                Online=false;j.Wait("Network lost during run");break;
-            }
             var d=mock?await TestRead(asin,cfg):await rd.Read(asin,cfg);
-            if(d.Val("Buy Box")=="CHECK"&&!await Probe()){
-                Online=false;j.Wait("Network lost during run");break;
+            if(d.Val("Buy Box")=="CHECK"&&!await CheckInternet()){
+                j.Wait("Network lost during run");Scan(DateTime.UtcNow);break;
             }
             d["SKU"]=cfg.Skus.GetValueOrDefault(asin,"");
             p.Changes(j,d);d["_sync"]=cfg.Sheet==""?"Local":"Pending";
@@ -148,7 +160,7 @@ sealed class Engine {
             if(j.Results.Count%10==0||DateTime.UtcNow-sent>TimeSpan.FromMinutes(2)){
                sent=DateTime.UtcNow;
                j.Export(p.Id);
-               if(PC.Connected){
+               if(PC.Connected&&await CheckInternet()){
                   await Drive.Sync();
                   if(!ReferenceEquals(DB.Projects.Find(x=>x.Id==p.Id),p))return;
                }
@@ -160,18 +172,20 @@ sealed class Engine {
             j.NeedsMessage=cfg.Notify&&(!p.ChangesOnly||j.Alerts!=""||j.Results.Any(d=>d.Val("Buy Box")=="CHECK"));
          }
        }catch(Exception ex){j.Wait("Interrupted: "+Err(ex));}
+       if(Offline)Scan(DateTime.UtcNow);
        p.Log(j.Code+"   "+j.State+"   "+j.Results.Count+"/"+j.Items.Length+"   "+j.Reason);
        DB.Save(p);j.Export(p.Id);
+       if(Online&&!await CheckInternet())Scan(DateTime.UtcNow);
        if(PC.Connected&&Online){
           await Drive.Sync();
           if(!ReferenceEquals(DB.Projects.Find(x=>x.Id==p.Id),p)||!Owner(p))return;
        }
        if(Online)await Outbox(p);
        if(PC.Connected&&Online&&p.Dirty)await Drive.Sync();
-       Status(p.Name+"   •   "+j.State+"   "+j.Results.Count+"/"+j.Items.Length+"   "+j.Reason+" "+p.Trouble);
+       Status(Offline?OfflineMessage:p.Name+"   •   "+j.State+"   "+j.Results.Count+"/"+j.Items.Length+"   "+j.Reason+" "+p.Trouble);
     }
     public async Task Outbox(Project p){
-       if(p.Deleted)return;
+       if(p.Deleted||Offline)return;
        var pending=p.Jobs.Where(j=>j.State=="Done"&&(j.NeedsSheet||j.NeedsMessage)).OrderBy(j=>j.Due).ToArray();
        var errors=pending.ToDictionary(j=>j,j=>new List<string>());
        // Finish attempting every available Sheet before composing a combined report.
